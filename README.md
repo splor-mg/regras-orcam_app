@@ -1,36 +1,30 @@
 # README
 
-Short sentence describing what this project does and who it is for.
+Catálogo web para consultar, editar e publicar regras orçamentárias guardadas num repositório GitHub. Destina-se às equipes que mantêm essas regras.
 
 ## Context & Problem
 
-Explain *why* this exists.
+As regras orçamentárias estão em grafos de decisão (JSON) num repositório Git. Alterá-las à mão exige abrir arquivo por arquivo, alinhar versões e montar um relatório legível a partir do grafo.
 
-* What problem does it solve?
-* Who uses it?
-* What process does it automate or improve?
+* Reúne, num só lugar, equipes, pacotes e regras, no lugar de navegar a árvore do repositório.
+* Quem escreve e quem consulta as regras usa a interface para criar, revisar, desativar e publicar.
+* Registra o que mudou, guarda versões publicadas e gera um PDF do pacote ou das regras escolhidas.
 
-Example:
-
-> This project automates the extraction and normalization data from an API, generating a clean CSV for analysis and dashboards.
+> Este projeto lê e grava as regras orçamentárias num repositório GitHub e oferece editor visual, histórico de versões e exportação em PDF, para que as equipes não editem o JSON à mão.
 
 ## Features
 
-Bullet list of what the project does.
-
-* Fetches data from source X.
-* Validates and cleans records.
-* Generates CSV / JSON output.
-* Logs failures.
-
-This is for *non-technical readers*.
+* Lista equipes, pacotes e as regras de cada pacote.
+* Abre um editor visual da regra e grava a alteração de volta no repositório.
+* Publica uma versão e permite abrir versões anteriores e o histórico de mudanças.
+* Agrupa regras em categorias e ativa ou desativa regras e pacotes.
+* Exporta um PDF de uma ou mais regras da versão escolhida.
 
 ## Prerequisites
 
-These should be **identical in almost all repos**:
-
-- [Python 3.10+](https://www.python.org/).
+- [Python 3.13+](https://www.python.org/).
 - [Poetry](https://python-poetry.org/docs/#installation).
+- [Node.js 22+](https://nodejs.org/), para a interface.
 
 ## Setup
 
@@ -38,26 +32,37 @@ Clone the repo and install dependencies:
 
 ```bash
 # clone the repo
-git clone <repo-url>
-cd <project>
+git clone git@github.com:splor-mg/regras-orcam_app.git
+cd regras-orcam_app
+
+# backend
+cd backend
 
 # create env file
-cp .env.example .env
+printf '%s\n' 'SOURCE_REPO=org/repositorio-das-regras' 'GH_TOKEN=token-com-leitura-e-escrita' > .env
 
 # install dependencies
 poetry install
 
 # activate virtual env
 eval $(poetry env activate)
+
+# interface
+cd ../frontend
+npm install
 ```
 
-## Task
-
-To see all project's tasks.
+A API lê `SOURCE_REPO` (`dono/repositorio`) e `GH_TOKEN` de `backend/.env`. Com o ambiente virtual ativo, em `backend/`:
 
 ```bash
-# Need virtual environment activated
-# otherwise run 'poetry run task list'
-task list
+python main.py
 ```
+
+A API sobe na porta 8000. A interface, a partir de `frontend/`:
+
+```bash
+npm run dev
+```
+
+O Vite sobe na porta 5173 e encaminha `/api` para a API.
 
