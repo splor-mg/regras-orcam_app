@@ -61,6 +61,18 @@ class WriteOutcome:
     contents: dict[str, Any] = field(default_factory=dict)
 
 
+def assert_package_active(
+    tree: list[dict[str, Any]], team: str, package: str
+) -> None:
+    info = read_team_meta(tree, team).get(package)
+    if not isinstance(info, dict) or info.get('status') != 'ativo':
+        raise AppError(
+            409,
+            'O pacote está inativo. Reative-o para alterar regras, '
+            'categorias ou gerar versões.',
+        )
+
+
 def assert_member(actor: Usuario, team_name: str) -> None:
     if actor.admin or actor.equipe == team_name:
         return
@@ -329,6 +341,7 @@ def _commit_and_log(
     bump: Literal['major', 'minor', 'patch'] | None,
     latest: str | None,
 ) -> WriteOutcome:
+    assert_package_active(tree, team, package)
     changelog_path = package_changelog_path(team, package)
     entries = read_changelog(tree, team, package)
     version = bump_version(latest, bump) if bump else ''
@@ -853,6 +866,7 @@ def publish_version(
     latest: str | None,
 ) -> WriteOutcome:
     assert_member(actor, team)
+    assert_package_active(tree, team, package)
     changelog_path = package_changelog_path(team, package)
     entries = read_changelog(tree, team, package)
     pending = [item for item in entries if _is_pending_item(item)]

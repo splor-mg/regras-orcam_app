@@ -1,3 +1,5 @@
+import pytest
+
 from load import helpers, mutations
 
 
@@ -71,3 +73,38 @@ def test_nome_de_categoria_rejeita_duplicata():
 
 def test_cor_normaliza_hex():
     assert mutations._validar_cor('#f54927') == '#F54927'
+
+
+def _equipe_tree(status: str) -> list[dict]:
+    helpers.remember_blob(
+        'blob-equipe',
+        {'pacote': {'descricao': '', 'status': status}},
+    )
+    return [
+        {
+            'path': 'rules/equipe/_meta.json',
+            'type': 'blob',
+            'sha': 'blob-equipe',
+            'url': 'https://api.github.com/repos/org/repo/git/blobs/blob-equipe',
+        }
+    ]
+
+
+def test_pacote_inativo_bloqueia_alteracao():
+    _reset()
+    with pytest.raises(mutations.AppError) as erro:
+        mutations.assert_package_active(
+            _equipe_tree('inativo'),
+            'equipe',
+            'pacote',
+        )
+    assert erro.value.status == 409  # noqa: PLR2004
+
+
+def test_pacote_ativo_permite_alteracao():
+    _reset()
+    mutations.assert_package_active(
+        _equipe_tree('ativo'),
+        'equipe',
+        'pacote',
+    )

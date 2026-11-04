@@ -804,6 +804,11 @@ def _alvo_do_pdf(
 ) -> _PdfAlvo:
     dados = catalogo()
     pacote = _pacote(dados, team, package)
+    if not pacote.ativa:
+        raise HTTPException(
+            status_code=409,
+            detail='Não é possível gerar relatório de um pacote inativo.',
+        )
     ativas = sorted(
         regras_da_versao(dados, pacote, version),
         key=lambda item: item.nome,
