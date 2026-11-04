@@ -1,0 +1,180 @@
+import { useCallback, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { activatePackage, deactivatePackage, getPackages } from '../api'
+import { CreatePackageModal } from '../components/CreatePackageModal'
+import { ItemCard, ItemCollection } from '../components/ItemCard'
+import { PageHeader, PageShell } from '../components/PageHeader'
+import { StatusSwitch } from '../components/StatusSwitch'
+import {
+  IconEye,
+  IconPlus,
+  IconReport,
+  IconRestore,
+  IconTrash,
+} from '../components/icons'
+import { useAuth } from '../contexts/AuthContext'
+import { useUI } from '../contexts/UIContext'
+import { useFetch } from '../hooks/useFetch'
+import { usePermissions } from '../hooks/usePermissions'
+import {
+  CURRENT_VERSION,
+  INACTIVE_PARAM,
+  paths,
+  type NavFilters,
+} from '../paths'
+
+export function PackagesPage() {
+  const { teamName = '' } = useParams()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { token, user } = useAuth()
+  const { confirm } = useUI()
+  const { canCreate, canDelete } = usePermissions(teamName)
+  const showInactive = searchParams.get(INACTIVE_PARAM) === '1'
+  const [creating, setCreating] = useState(false)
+
+  const fetcher = useCallback(
+    (signal: AbortSignal, requestToken: string | null) =>
+      getPackages(teamName, { signal, token: requestToken }),
+    [teamName],
+  )
+  const state = useFetch(teamName ? `/teams/${teamName}` : null, fetcher)
+
+  const packages =
+    state.status === 'ready'
+      ? state.data.filter((item) => item.ativa === !showInactive)
+      : []
+  const team =
+    state.status === 'ready' ? state.data[0]?.equipe : undefined
+
+  function setShowInactive(on: boolean) {
+    setSearchParams(on ? { [INACTIVE_PARAM]: '1' } : {}, { replace: true })
+  }
+
+  function openPackage(packageName: string) {
+    const navState: NavFilters = { packagesInactive: showInactive }
+    navigate(paths.rules(teamName, packageName, CURRENT_VERSION), {
+      state: navState,
+    })
+  }
+
+  async function handleDelete(packageName: string) {
+    const ok = await confirm({
+      title: 'Desativar pacote',
+      message: `O pacote "${packageName}" será marcado como inativo. Se ele ainda não tiver regras, a pasta será apagada no repositório. Deseja continuar?`,
+      confirmLabel: 'Desativar',
+      tone: 'danger',
+      action: async () => {
+        await deactivatePackage(teamName, packageName, { token, user })
+      },
+    })
+    if (!ok) return
+    setShowInactive(false)
+    state.refetch()
+  }
+
+  async function handleActivate(packageName: string) {
+    const ok = await confirm({
+      title: 'Reativar pacote',
+      message: `O pacote "${packageName}" voltará a aparecer como ativo. Deseja continuar?`,
+      confirmLabel: 'Reativar',
+      action: async () => {
+        await activatePackage(teamName, packageName, { token, user })
+      },
+    })
+    if (!ok) return
+    setShowInactive(false)
+    state.refetch()
+  }
+
+  return (
+    <PageShell>
+      <PageHeader
+        title={teamName}
+        subtitle={team?.descricao ?? 'Pacotes desta equipe.'}
+        onBack={() => navigate(paths.teams)}
+        extraControls={
+          <>
+            <StatusSwitch checked={showInactive} onChange={setShowInactive} />
+            {canCreate ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setCreating(true)}
+              >
+                <IconPlus size={16} />
+                Criar novo pacote
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() =>
+                navigate(`${paths.reports}?team=${encodeURIComponent(teamName)}`)
+              }
+            >
+              <IconReport size={16} />
+              Gerar relatório
+            </button>
+          </>
+        }
+      />
+      {state.status === 'loading' ? (
+        <p className="page-status">Carregando pacotes…</p>
+      ) : null}
+      {state.status === 'error' ? (
+        <p className="page-status page-status-error">{state.message}</p>
+      ) : null}
+      {state.status === 'ready' ? (
+        <ItemCollection
+          emptyMessage={
+            showInactive
+              ? 'Nenhum pacote inativo nesta equipe.'
+              : 'Nenhum pacote ativo nesta equipe.'
+          }
+        >
+          {packages.map((pkg) => (
+            <ItemCard
+              key={pkg.nome}
+              title={pkg.nome}
+              description={pkg.descricao}
+              status={pkg.ativa ? 'active' : 'inactive'}
+              onClick={() => openPackage(pkg.nome)}
+              actions={[
+                {
+                  label: 'Visualizar',
+                  icon: <IconEye />,
+                  show: true,
+                  onClick: () => openPackage(pkg.nome),
+                },
+                {
+                  label: 'Desativar',
+                  icon: <IconTrash />,
+                  show: canDelete && pkg.ativa,
+                  tone: 'danger',
+                  onClick: () => void handleDelete(pkg.nome),
+                },
+                {
+                  label: 'Reativar',
+                  icon: <IconRestore />,
+                  show: canCreate && !pkg.ativa,
+                  onClick: () => void handleActivate(pkg.nome),
+                },
+              ]}
+            />
+          ))}
+        </ItemCollection>
+      ) : null}
+      {creating && canCreate ? (
+        <CreatePackageModal
+          teamName={teamName}
+          onCancel={() => setCreating(false)}
+          onCreated={(nome) => {
+            setCreating(false)
+            navigate(paths.rules(teamName, nome, CURRENT_VERSION))
+          }}
+        />
+      ) : null}
+    </PageShell>
+  )
+}

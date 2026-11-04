@@ -1,0 +1,78 @@
+.help-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 640px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.help-menu-link:hover {
+  border-color: var(--color-accent);
+  color: inherit;
+}
+
+.help-menu-link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.help-menu-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.help-menu-copy strong {
+  font-size: 16px;
+  color: var(--color-text);
+}
+
+.help-menu-copy span {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.help-menu-link svg {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.help-article {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.help-article p {
+  margin: 0;
+}
+
+.help-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-links a {
+  font-weight: 600;
+}

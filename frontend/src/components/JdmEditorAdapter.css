@@ -1,0 +1,35 @@
+.jdm-editor-adapter {
+  flex: 1;
+  min-height: 560px;
+  height: calc(100svh - 220px);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.jdm-editor-adapter .grl-dg,
+.jdm-editor-adapter .go-decision-graph,
+.jdm-editor-adapter > div {
+  height: 100%;
+  min-height: 560px;
+}
+
+.decision-node-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.decision-node-field select {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}

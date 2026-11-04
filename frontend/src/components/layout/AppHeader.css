@@ -1,0 +1,77 @@
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: var(--header-height);
+  padding: 10px 20px;
+  background: var(--color-header-bg);
+  color: var(--color-header-text);
+}
+
+.app-header-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+.app-header-brand:hover {
+  color: inherit;
+}
+
+.app-header-user {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.app-header-user-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.app-header-user-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.app-header-user-copy span {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.app-header .icon-btn {
+  color: var(--color-header-text);
+  border-color: transparent;
+  background: rgb(247 244 238 / 0.08);
+}
+
+.app-header .icon-btn:hover {
+  background: rgb(247 244 238 / 0.16);
+}
+
+.app-header a.icon-btn {
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-header a.icon-btn-current {
+  background: rgb(247 244 238 / 0.22);
+}
+
+@media (max-width: 720px) {
+  .app-header-user-copy {
+    display: none;
+  }
+}

@@ -1,0 +1,87 @@
+/**
+ * Paleta da marca.
+ *
+ * Altere SOMENTE os valores deste arquivo. Toda a interface (cabeçalho,
+ * menu, cards, botões, estados) consome estas variáveis CSS.
+ */
+
+:root {
+  /* Cores-base da marca */
+  --brand-primary: #173a63;
+  --brand-primary-hover: #122e4f;
+  --brand-primary-soft: #d6e4f0;
+  --brand-accent: #c0782a;
+  --brand-accent-hover: #a86420;
+  --brand-accent-soft: #f4e6d4;
+  --brand-canvas: #f3efe8;
+  --brand-surface: #ffffff;
+  --brand-sidebar: #102a46;
+  --brand-sidebar-hover: #1a3d61;
+  --brand-text: #1c1917;
+  --brand-text-muted: #5b5854;
+  --brand-text-on-primary: #f7f4ee;
+  --brand-border: #d9d3c7;
+  --brand-danger: #9b2c2c;
+  --brand-danger-soft: #f8e6e6;
+  --brand-success: #1f7a4d;
+  --brand-inactive: #8a8279;
+  --brand-folder: #f4ead4;
+
+  /* Tokens semânticos (apontam para a paleta) */
+  --color-bg: var(--brand-canvas);
+  --color-surface: var(--brand-surface);
+  --color-header-bg: var(--brand-primary);
+  --color-header-text: var(--brand-text-on-primary);
+  --color-sidebar-bg: var(--brand-sidebar);
+  --color-sidebar-text: var(--brand-text-on-primary);
+  --color-text: var(--brand-text);
+  --color-text-muted: var(--brand-text-muted);
+  --color-border: var(--brand-border);
+  --color-accent: var(--brand-accent);
+  --color-accent-hover: var(--brand-accent-hover);
+  --color-primary: var(--brand-primary);
+  --color-primary-hover: var(--brand-primary-hover);
+  --color-danger: var(--brand-danger);
+  --color-danger-soft: var(--brand-danger-soft);
+  --color-success: var(--brand-success);
+  --color-inactive: var(--brand-inactive);
+  --color-folder: var(--brand-folder);
+  --color-shadow:
+    0 10px 24px -18px rgb(23 58 99 / 0.45),
+    0 4px 10px -6px rgb(28 25 23 / 0.12);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --header-height: 64px;
+  --sidebar-width: 292px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --brand-primary: #9ec0e0;
+    --brand-primary-hover: #c5d9ec;
+    --brand-primary-soft: #1c334c;
+    --brand-accent: #e0a15a;
+    --brand-accent-hover: #f0bc80;
+    --brand-accent-soft: #3a2a18;
+    --brand-canvas: #12161c;
+    --brand-surface: #1b212b;
+    --brand-sidebar: #0e1620;
+    --brand-sidebar-hover: #1a2736;
+    --brand-text: #f1eee8;
+    --brand-text-muted: #b2ada4;
+    --brand-text-on-primary: #102033;
+    --brand-border: #2c3542;
+    --brand-danger: #f97066;
+    --brand-danger-soft: #3a1c1c;
+    --brand-success: #6ece9a;
+    --brand-inactive: #8d959e;
+    --brand-folder: #3a3326;
+    --color-header-text: #f7f4ee;
+    --color-sidebar-text: #f7f4ee;
+    --color-shadow:
+      0 10px 24px -16px rgb(0 0 0 / 0.6),
+      0 4px 10px -6px rgb(0 0 0 / 0.4);
+  }
+}

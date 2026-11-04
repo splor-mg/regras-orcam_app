@@ -5,15 +5,24 @@ from load.load_tree import _owner_repo
 from models import Pacote, Regra
 
 
+def basename_of(nome: str) -> str:
+    return nome.rsplit('/', 1)[-1]
+
+
 def _rule_location(path: str) -> tuple[str, str, str] | None:
-    if not path.endswith('.json') or path.endswith('_meta.json'):
+    if not path.endswith('.json'):
+        return None
+    if path.endswith('_meta.json') or path.endswith('/changelog.json'):
         return None
     prefix, _, rest = path.partition('/')
     equipe, _, rest = rest.partition('/')
     pacote, _, resto = rest.partition('/')
     if prefix != 'rules' or not equipe or not pacote or not resto:
         return None
-    nome = resto.rsplit('/', 1)[-1].removesuffix('.json')
+    nome = resto.removesuffix('.json')
+    partes = nome.split('/')
+    if not all(partes):
+        return None
     return equipe, pacote, nome
 
 
@@ -76,6 +85,7 @@ def load_package_rules(
 
     versao é o número da tag, no formato v1.2.3. Ao sair da tela e
     entrar de novo, a visualização volta para o resultado de load_rules.
+    O nome da regra é o caminho relativo no pacote, incluindo subpastas.
     """
     tag = f'{pacote.nome}/{versao}'
     parse_tag(tag)

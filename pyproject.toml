@@ -1,0 +1,31 @@
+[project]
+name = 'regras-orcam-app'
+version = '0.1.0'
+description = 'Ferramentas do repositório (Commitizen) para frontend e backend.'
+authors = [
+    {name = 'Laura Dilly', email = 'laura.dgm06@gmail.com'},
+    {name = 'Gabriel Dornas', email = 'gabrielbdornas@gmail.com'}
+]
+readme = 'README.md'
+requires-python = '>=3.13,<4.0'
+
+[tool.poetry]
+package-mode = false
+
+[build-system]
+requires = ['poetry-core>=2.0.0,<3.0.0']
+build-backend = 'poetry.core.masonry.api'
+
+[tool.commitizen]
+name = 'cz_conventional_commits'
+tag_format = 'v$version'
+version_scheme = 'semver'
+version_provider = 'pep621'
+update_changelog_on_bump = true
+major_version_zero = true
+
+[dependency-groups]
+dev = [
+    "commitizen (>=4.19.1,<5.0.0)",
+    "pre-commit (>=4.0.0,<5.0.0)"
+]
