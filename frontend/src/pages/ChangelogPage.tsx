@@ -75,7 +75,11 @@ export function ChangelogPage() {
     packages.status === 'ready'
       ? packages.data.find((item) => item.nome === packageName)
       : undefined
-  const canPublish = canCreate && pkg?.ativa !== false && packages.status === 'ready'
+  const canPublish =
+    canCreate &&
+    pkg?.ativa === true &&
+    pkg.equipe.ativa &&
+    packages.status === 'ready'
   const groups = state.status === 'ready' ? state.data : []
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()

@@ -4,8 +4,21 @@ export interface Usuario {
   id: string
   nome: string
   email: string
-  equipe: string
+  login: string
+  equipes: string[]
   admin: boolean
+}
+
+export interface AcessoLinha {
+  id: number
+  rotulo: string
+  equipes: string[]
+}
+
+export interface Acessos {
+  organizacao: string
+  linhas: AcessoLinha[]
+  equipes_ativas: string[]
 }
 
 export interface Equipe {

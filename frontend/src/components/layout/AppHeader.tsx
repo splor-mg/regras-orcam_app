@@ -52,7 +52,7 @@ export function AppHeader() {
         {user ? (
           <div className="app-header-user-copy">
             <strong>{user.nome}</strong>
-            <span>{user.equipe || user.email}</span>
+            <span>{user.login ? `@${user.login}` : user.email}</span>
           </div>
         ) : null}
         {user?.admin ? (

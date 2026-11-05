@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import re
 import time
@@ -7,6 +8,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
+from load.access import (
+    ACCESS_PATH,
+    CATALOG_META_PATH,
+    normalizar_acessos,
+    read_access,
+    sem_equipe,
+)
 from load.github_write import (
     commit_files,
     create_tag,
@@ -74,9 +82,39 @@ def assert_package_active(
 
 
 def assert_member(actor: Usuario, team_name: str) -> None:
-    if actor.admin or actor.equipe == team_name:
+    if actor.admin or team_name in actor.equipes:
         return
     raise AppError(403, 'Apenas membros da equipe podem alterar este pacote.')
+
+
+def assert_admin(actor: Usuario) -> None:
+    if actor.admin:
+        return
+    raise AppError(403, 'Apenas administradores podem alterar equipes.')
+
+
+def read_catalog_meta(tree: list[dict[str, Any]]) -> dict[str, Any]:
+    raw = tree_json(tree, CATALOG_META_PATH)
+    if not isinstance(raw, dict):
+        raise AppError(404, 'Arquivo rules/_meta.json não encontrado')
+    return copy.deepcopy(raw)
+
+
+def assert_team_active(tree: list[dict[str, Any]], team_name: str) -> None:
+    info = read_catalog_meta(tree).get(team_name)
+    if isinstance(info, dict) and info.get('status') == 'ativo':
+        return
+    raise AppError(
+        409,
+        'A equipe está inativa. Reative-a para alterar pacotes e regras.',
+    )
+
+
+def assert_editor(
+    actor: Usuario, tree: list[dict[str, Any]], team_name: str
+) -> None:
+    assert_member(actor, team_name)
+    assert_team_active(tree, team_name)
 
 
 def _author(actor: Usuario) -> tuple[str, str]:
@@ -386,7 +424,7 @@ def create_package(
     nome: str,
     descricao: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     nome = validate_package_name(nome)
     assert_package_name_unique(tree, nome)
     if tree_item(tree, team_meta_path(team)) is None:
@@ -424,7 +462,7 @@ def deactivate_package(
     team: str,
     package: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     team_meta = read_team_meta(tree, team)
     if package not in team_meta:
         raise AppError(404, 'Pacote não encontrado')
@@ -480,7 +518,7 @@ def activate_package(
     team: str,
     package: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     team_meta = read_team_meta(tree, team)
     if package not in team_meta:
         raise AppError(404, 'Pacote não encontrado')
@@ -515,7 +553,7 @@ def create_rule(
     description: str,
     latest: str | None,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     if not nome or nome != nome.strip() or '/' in nome:
         raise AppError(400, 'Nome da regra não pode conter barra nem ficar vazio')
     assert_rule_basename_free(tree, team, package, nome)
@@ -557,7 +595,7 @@ def save_rule(
     importante: bool,
     latest: str | None,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     path = rule_file_path(team, package, nome)
     if tree_item(tree, path) is None:
         raise AppError(404, 'Regra não encontrada')
@@ -589,7 +627,7 @@ def deactivate_rule(
     description: str,
     latest: str | None,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     src = rule_file_path(team, package, nome)
     item = tree_item(tree, src)
     if item is None:
@@ -628,7 +666,7 @@ def activate_rule(
     package: str,
     nome: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     src = rule_file_path(team, package, nome)
     if tree_item(tree, src) is None:
         raise AppError(404, 'Regra não encontrada')
@@ -687,7 +725,7 @@ def create_category(
     nome: str,
     cor: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     meta = read_package_meta(tree, team, package)
     cores: dict[str, str] = dict(meta['categoria_cor'])
     nome = _validar_nome_categoria(nome, cores)
@@ -720,7 +758,7 @@ def update_category(
     novo_nome: str,
     cor: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     meta = read_package_meta(tree, team, package)
     cores: dict[str, str] = dict(meta['categoria_cor'])
     if nome not in cores:
@@ -768,7 +806,7 @@ def delete_category(
     package: str,
     nome: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     meta = read_package_meta(tree, team, package)
     cores: dict[str, str] = dict(meta['categoria_cor'])
     if nome not in cores:
@@ -805,7 +843,7 @@ def assign_category(
     nome: str,
     categoria: str,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     if not nome or nome != nome.strip() or '/' in nome:
         raise AppError(400, 'Nome da regra inválido')
     if tree_item(tree, rule_file_path(team, package, nome)) is None:
@@ -865,7 +903,7 @@ def publish_version(
     package: str,
     latest: str | None,
 ) -> WriteOutcome:
-    assert_member(actor, team)
+    assert_editor(actor, tree, team)
     assert_package_active(tree, team, package)
     changelog_path = package_changelog_path(team, package)
     entries = read_changelog(tree, team, package)
@@ -942,6 +980,156 @@ def grouped_changelog(
     groups = group_changelog(tree, team, package)
     _grouped_changelog[chave] = groups
     return groups
+
+
+def validate_team_name(nome: str) -> str:
+    valor = nome.strip()
+    if not valor:
+        raise AppError(400, 'Informe o nome da equipe.')
+    if '/' in valor or not PACKAGE_NAME_RE.fullmatch(valor):
+        raise AppError(
+            400,
+            'O nome da equipe só pode conter letras, números, ponto, '
+            'hífen e sublinhado, e não pode ter barra.',
+        )
+    if valor in {'_meta', '_acessos', 'changelog'} or valor.startswith('.'):
+        raise AppError(
+            400, f'O nome {valor} não pode ser usado para uma equipe.'
+        )
+    return valor
+
+
+def team_has_packages(tree: list[dict[str, Any]], team: str) -> bool:
+    if tree_item(tree, team_meta_path(team)) is None:
+        return False
+    return bool(read_team_meta(tree, team))
+
+
+def _blobs_da_equipe(tree: list[dict[str, Any]], nome: str) -> list[str]:
+    prefix = f'rules/{nome}'
+    return [
+        item['path']
+        for item in tree
+        if item.get('type') == 'blob'
+        and (
+            item.get('path') == prefix
+            or str(item.get('path', '')).startswith(prefix + '/')
+        )
+    ]
+
+
+def _commit_team(
+    files: dict[str, str | None],
+    message: str,
+    actor: Usuario,
+    **extra: Any,
+) -> WriteOutcome:
+    author_name, author_email = _author(actor)
+    result = commit_files(files, message, author_name, author_email)
+    return WriteOutcome(
+        blobs=result['blobs'],
+        deletes=list(extra.get('deletes') or []),
+        delete_prefixes=list(extra.get('prefixes') or []),
+        commit_sha=result['commit']['sha'],
+        contents=dict(extra.get('contents') or {}),
+    )
+
+
+def create_team(
+    tree: list[dict[str, Any]],
+    actor: Usuario,
+    nome: str,
+    descricao: str,
+) -> WriteOutcome:
+    assert_admin(actor)
+    nome = validate_team_name(nome)
+    catalog = read_catalog_meta(tree)
+    if nome in catalog or tree_item(tree, team_meta_path(nome)) is not None:
+        raise AppError(409, f'A equipe {nome} já existe.')
+    catalog[nome] = {'descricao': descricao.strip(), 'status': 'ativo'}
+    pacotes: dict[str, Any] = {}
+    paths = {
+        CATALOG_META_PATH: catalog,
+        team_meta_path(nome): pacotes,
+    }
+    return _commit_team(
+        {path: dumps_json(conteudo) for path, conteudo in paths.items()},
+        f'Criar equipe {nome}',
+        actor,
+        contents=paths,
+    )
+
+
+def deactivate_team(
+    tree: list[dict[str, Any]], actor: Usuario, nome: str
+) -> WriteOutcome:
+    assert_admin(actor)
+    catalog = read_catalog_meta(tree)
+    info = catalog.get(nome)
+    if not isinstance(info, dict):
+        raise AppError(404, 'Equipe não encontrada')
+    acessos = sem_equipe(read_access(tree), nome)
+    if team_has_packages(tree, nome):
+        info['status'] = 'inativo'
+        paths = {CATALOG_META_PATH: catalog, ACCESS_PATH: acessos}
+        return _commit_team(
+            {path: dumps_json(conteudo) for path, conteudo in paths.items()},
+            f'Inativar equipe {nome}',
+            actor,
+            contents=paths,
+        )
+    del catalog[nome]
+    deletes = _blobs_da_equipe(tree, nome)
+    files: dict[str, str | None] = {path: None for path in deletes}
+    files[CATALOG_META_PATH] = dumps_json(catalog)
+    files[ACCESS_PATH] = dumps_json(acessos)
+    return _commit_team(
+        files,
+        f'Excluir equipe vazia {nome}',
+        actor,
+        deletes=deletes,
+        prefixes=[f'rules/{nome}'],
+        contents={CATALOG_META_PATH: catalog, ACCESS_PATH: acessos},
+    )
+
+
+def activate_team(
+    tree: list[dict[str, Any]], actor: Usuario, nome: str
+) -> WriteOutcome:
+    assert_admin(actor)
+    catalog = read_catalog_meta(tree)
+    info = catalog.get(nome)
+    if not isinstance(info, dict):
+        raise AppError(404, 'Equipe não encontrada')
+    info['status'] = 'ativo'
+    return _commit_team(
+        {CATALOG_META_PATH: dumps_json(catalog)},
+        f'Reativar equipe {nome}',
+        actor,
+        contents={CATALOG_META_PATH: catalog},
+    )
+
+
+def save_acessos(
+    tree: list[dict[str, Any]],
+    actor: Usuario,
+    ids: list[int],
+    escolhas: dict[str, list[str]],
+) -> WriteOutcome:
+    assert_admin(actor)
+    catalog = read_catalog_meta(tree)
+    ativas = {
+        nome
+        for nome, info in catalog.items()
+        if isinstance(info, dict) and info.get('status') == 'ativo'
+    }
+    mapa = normalizar_acessos(ids, escolhas, ativas)
+    return _commit_team(
+        {ACCESS_PATH: dumps_json(mapa)},
+        'Atualizar acessos das equipes',
+        actor,
+        contents={ACCESS_PATH: mapa},
+    )
 
 
 def drop_grouped_changelog(

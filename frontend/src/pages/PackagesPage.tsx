@@ -1,6 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { activatePackage, deactivatePackage, getPackages } from '../api'
+import { activatePackage, deactivatePackage, getPackages, getTeams } from '../api'
 import { CreatePackageModal } from '../components/CreatePackageModal'
 import { ItemCard, ItemCollection } from '../components/ItemCard'
 import { PageHeader, PageShell } from '../components/PageHeader'
@@ -22,6 +23,7 @@ import {
   paths,
   type NavFilters,
 } from '../paths'
+import { catalogKeys } from '../query/catalog'
 
 export function PackagesPage() {
   const { teamName = '' } = useParams()
@@ -32,6 +34,12 @@ export function PackagesPage() {
   const { canCreate, canDelete } = usePermissions(teamName)
   const showInactive = searchParams.get(INACTIVE_PARAM) === '1'
   const [creating, setCreating] = useState(false)
+  const teamsQuery = useQuery({
+    queryKey: catalogKeys.teams(token),
+    queryFn: ({ signal }) => getTeams({ signal, token }),
+  })
+  const teamActive =
+    teamsQuery.data?.find((item) => item.nome === teamName)?.ativa === true
 
   const fetcher = useCallback(
     (signal: AbortSignal, requestToken: string | null) =>
@@ -96,7 +104,7 @@ export function PackagesPage() {
         extraControls={
           <>
             <StatusSwitch checked={showInactive} onChange={setShowInactive} />
-            {canCreate ? (
+            {canCreate && teamActive ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -106,16 +114,18 @@ export function PackagesPage() {
                 Criar novo pacote
               </button>
             ) : null}
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() =>
-                navigate(`${paths.reports}?team=${encodeURIComponent(teamName)}`)
-              }
-            >
-              <IconReport size={16} />
-              Gerar relatório
-            </button>
+            {teamActive ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  navigate(`${paths.reports}?team=${encodeURIComponent(teamName)}`)
+                }
+              >
+                <IconReport size={16} />
+                Gerar relatório
+              </button>
+            ) : null}
           </>
         }
       />
@@ -150,14 +160,14 @@ export function PackagesPage() {
                 {
                   label: 'Desativar',
                   icon: <IconTrash />,
-                  show: canDelete && pkg.ativa,
+                  show: canDelete && pkg.ativa && teamActive,
                   tone: 'danger',
                   onClick: () => void handleDelete(pkg.nome),
                 },
                 {
                   label: 'Reativar',
                   icon: <IconRestore />,
-                  show: canCreate && !pkg.ativa,
+                  show: canCreate && !pkg.ativa && teamActive,
                   onClick: () => void handleActivate(pkg.nome),
                 },
               ]}
@@ -165,7 +175,7 @@ export function PackagesPage() {
           ))}
         </ItemCollection>
       ) : null}
-      {creating && canCreate ? (
+      {creating && canCreate && teamActive ? (
         <CreatePackageModal
           teamName={teamName}
           onCancel={() => setCreating(false)}

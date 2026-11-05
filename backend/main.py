@@ -1,3 +1,5 @@
+import secrets
+from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Lock, Thread
 from time import monotonic
@@ -5,11 +7,12 @@ from typing import Any
 
 import uvicorn
 from cachetools import TTLCache
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
+import auth
 from config import get_settings
 from load import (
     HEAD_VERSION,
@@ -22,6 +25,7 @@ from load import (
     load_teams,
     versions_by_package,
 )
+from load.access import IdentidadeGithub, montar_usuario, read_access
 from load.github_write import blob_url
 from load.helpers import (
     GitHubError,
@@ -35,23 +39,28 @@ from load.mutations import (
     WriteOutcome,
     activate_package as activate_package_op,
     activate_rule as activate_rule_op,
+    activate_team as activate_team_op,
     assign_category as assign_category_op,
     create_category as create_category_op,
     create_package as create_package_op,
     create_rule as create_rule_op,
+    create_team as create_team_op,
     deactivate_package as deactivate_package_op,
     deactivate_rule as deactivate_rule_op,
+    deactivate_team as deactivate_team_op,
     delete_category as delete_category_op,
     drop_grouped_changelog,
     grouped_changelog,
     pending_entries,
     publish_version as publish_version_op,
     read_package_meta,
+    save_acessos as save_acessos_op,
     save_rule as save_rule_op,
     update_category as update_category_op,
 )
 from models import (
-    ActivatePackagePayload,
+    AcessoLinha,
+    AcessosResposta,
     ActivateRulePayload,
     AssignCategoriaPayload,
     Categorias,
@@ -60,17 +69,18 @@ from models import (
     CreateCategoriaPayload,
     CreatePackagePayload,
     CreateRulePayload,
-    DeactivatePackagePayload,
+    CreateTeamPayload,
     DeleteCategoriaPayload,
     Equipe,
     MutationResult,
     NomePayload,
     Pacote,
-    PublishVersionPayload,
-    UpdateCategoriaPayload,
     Regra,
     RegraJDM,
+    SalvarAcessosPayload,
     SaveRulePayload,
+    UpdateCategoriaPayload,
+    Usuario,
 )
 from reports.pdf import PedidoPdf, gerar_pdf, nome_arquivo
 
@@ -91,6 +101,171 @@ app.add_middleware(
     allow_headers=['*'],
     expose_headers=['Content-Disposition'],
 )
+
+COOKIE_SESSAO = 'gh_session'
+COOKIE_ESTADO = 'gh_state'
+_ROTAS_PUBLICAS = {'/auth/login', '/auth/callback', '/auth/logout'}
+_usuario_ctx: ContextVar[Usuario | None] = ContextVar('usuario', default=None)
+_token_ctx: ContextVar[str | None] = ContextVar('gh_token', default=None)
+_org_ctx: ContextVar[str] = ContextVar('org_nome', default='')
+
+
+def usuario_da_requisicao() -> Usuario:
+    usuario = _usuario_ctx.get()
+    if usuario is None:
+        raise HTTPException(
+            status_code=401, detail='Faça login para continuar.'
+        )
+    return usuario
+
+
+def token_da_requisicao() -> str:
+    token = _token_ctx.get()
+    if not token:
+        raise HTTPException(
+            status_code=401, detail='Faça login para continuar.'
+        )
+    return token
+
+
+def montar_usuario_atual(ident: IdentidadeGithub) -> Usuario:
+    dados = catalogo()
+    ativas = {equipe.nome for equipe in dados.equipes if equipe.ativa}
+    return montar_usuario(ident, read_access(dados.tree), ativas)
+
+
+def _gravar_sessao(response: Response, token: str) -> None:
+    response.set_cookie(
+        COOKIE_SESSAO,
+        token,
+        httponly=True,
+        samesite='lax',
+        path='/',
+        max_age=60 * 60 * 12,
+    )
+
+
+def _limpar_estado(response: Response) -> None:
+    response.delete_cookie(COOKIE_ESTADO, path='/')
+
+
+def _redirecionar_login(erro: str) -> RedirectResponse:
+    destino = f'{auth.origem_frontend()}/login?erro={erro}'
+    response = RedirectResponse(destino, status_code=302)
+    _limpar_estado(response)
+    return response
+
+
+def _negar_sessao(detail: str, status: int, apagar: bool) -> JSONResponse:
+    resposta = JSONResponse({'detail': detail}, status_code=status)
+    if apagar:
+        resposta.delete_cookie(COOKIE_SESSAO, path='/')
+    return resposta
+
+
+async def _preparar_sessao(
+    request: Request,
+) -> JSONResponse | tuple[str, IdentidadeGithub, Usuario]:
+    token = request.cookies.get(COOKIE_SESSAO)
+    if not token:
+        return _negar_sessao('Faça login para continuar.', 401, False)
+    try:
+        ident = await run_in_threadpool(auth.identidade, token)
+        usuario = await run_in_threadpool(montar_usuario_atual, ident)
+    except auth.SessaoInvalida:
+        return _negar_sessao('Sessão expirada. Entre novamente.', 401, True)
+    except auth.ForaDaOrganizacao:
+        return _negar_sessao(
+            'Sua conta não faz parte da organização.', 401, True
+        )
+    except auth.ConfigAusente as exc:
+        return _negar_sessao(str(exc), 500, False)
+    except GitHubError:
+        return _negar_sessao('Falha ao consultar o GitHub.', 502, False)
+    return token, ident, usuario
+
+
+@app.middleware('http')
+async def exige_login(request: Request, call_next):
+    if request.method == 'OPTIONS' or request.url.path in _ROTAS_PUBLICAS:
+        return await call_next(request)
+    preparada = await _preparar_sessao(request)
+    if isinstance(preparada, JSONResponse):
+        return preparada
+    token, ident, usuario = preparada
+    token_reset = _token_ctx.set(token)
+    usuario_reset = _usuario_ctx.set(usuario)
+    org_reset = _org_ctx.set(ident.org_nome)
+    try:
+        return await call_next(request)
+    finally:
+        _token_ctx.reset(token_reset)
+        _usuario_ctx.reset(usuario_reset)
+        _org_ctx.reset(org_reset)
+
+
+@app.get('/auth/login')
+def login_github():
+    try:
+        state = secrets.token_urlsafe(32)
+        destino = auth.url_de_login(state)
+    except auth.ConfigAusente:
+        return _redirecionar_login('config')
+    response = RedirectResponse(destino, status_code=302)
+    response.set_cookie(
+        COOKIE_ESTADO,
+        state,
+        httponly=True,
+        samesite='lax',
+        path='/',
+        max_age=600,
+    )
+    return response
+
+
+@app.get('/auth/callback')
+def callback_github(
+    request: Request, code: str = '', state: str = '', error: str = ''
+):
+    if error:
+        return _redirecionar_login(
+            'cancelado' if error == 'access_denied' else 'falha'
+        )
+    esperado = request.cookies.get(COOKIE_ESTADO, '')
+    if (
+        not code
+        or not state
+        or not esperado
+        or len(state) != len(esperado)
+        or not secrets.compare_digest(state, esperado)
+    ):
+        return _redirecionar_login('falha')
+    try:
+        token = auth.trocar_codigo(code)
+        auth.identidade(token)
+    except auth.ForaDaOrganizacao:
+        return _redirecionar_login('fora')
+    except (auth.SessaoInvalida, auth.ConfigAusente, GitHubError):
+        return _redirecionar_login('falha')
+    response = RedirectResponse(
+        f'{auth.origem_frontend()}/teams', status_code=302
+    )
+    _limpar_estado(response)
+    _gravar_sessao(response, token)
+    return response
+
+
+@app.post('/auth/logout', status_code=204)
+def logout_github():
+    response = Response(status_code=204)
+    response.delete_cookie(COOKIE_SESSAO, path='/')
+    return response
+
+
+@app.get('/auth/me', response_model=Usuario)
+def sessao_atual():
+    return usuario_da_requisicao()
+
 
 _catalogo: 'Catalogo | None' = None
 _historico: TTLCache[tuple[str, str, str], list[Regra]] = TTLCache(
@@ -375,7 +550,7 @@ def post_package(team_name: str, payload: CreatePackagePayload):
         nome,
         lambda dados: create_package_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             payload.nome,
             payload.descricao,
@@ -437,17 +612,15 @@ def get_pending_changes(team_name: str, package_name: str):
 @app.post(
     '/teams/{team_name}/{package_name}/publish', response_model=MutationResult
 )
-def publish_package_version(
-    team_name: str, package_name: str, payload: PublishVersionPayload
-):
+def publish_package_version(team_name: str, package_name: str):
     dados = catalogo()
-    pacote = _pacote(dados, team_name, package_name)
+    _pacote(dados, team_name, package_name)
     outcome = _run_write(
         team_name,
         package_name,
         lambda atual: publish_version_op(
             atual.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             _latest(atual, package_name),
@@ -503,30 +676,26 @@ def get_rules_by_status(
 
 
 @app.post('/teams/{team_name}/{package_name}/deactivate')
-def deactivate_package(
-    team_name: str, package_name: str, payload: DeactivatePackagePayload
-):
+def deactivate_package(team_name: str, package_name: str):
     _pacote(catalogo(), team_name, package_name)
     _run_write(
         team_name,
         package_name,
         lambda dados: deactivate_package_op(
-            dados.tree, payload.actor, team_name, package_name
+            dados.tree, usuario_da_requisicao(), team_name, package_name
         ),
     )
     return {'ok': True}
 
 
 @app.post('/teams/{team_name}/{package_name}/activate')
-def activate_package(
-    team_name: str, package_name: str, payload: ActivatePackagePayload
-):
+def activate_package(team_name: str, package_name: str):
     _pacote(catalogo(), team_name, package_name)
     _run_write(
         team_name,
         package_name,
         lambda dados: activate_package_op(
-            dados.tree, payload.actor, team_name, package_name
+            dados.tree, usuario_da_requisicao(), team_name, package_name
         ),
     )
     return {'ok': True}
@@ -549,7 +718,7 @@ def deactivate_rule(
         package_name,
         lambda dados: deactivate_rule_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
@@ -577,7 +746,7 @@ def activate_rule(
         package_name,
         lambda dados: activate_rule_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
@@ -637,7 +806,7 @@ def post_category(
         package_name,
         lambda dados: create_category_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
@@ -661,7 +830,7 @@ def put_category(
         package_name,
         lambda dados: update_category_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
@@ -686,7 +855,7 @@ def post_delete_category(
         package_name,
         lambda dados: delete_category_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
@@ -709,7 +878,7 @@ def post_assign_category(
         package_name,
         lambda dados: assign_category_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
@@ -733,7 +902,7 @@ def save_rule(
         package_name,
         lambda dados: save_rule_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             name,
@@ -765,7 +934,7 @@ def create_rule(
         package_name,
         lambda dados: create_rule_op(
             dados.tree,
-            payload.actor,
+            usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
@@ -804,6 +973,11 @@ def _alvo_do_pdf(
 ) -> _PdfAlvo:
     dados = catalogo()
     pacote = _pacote(dados, team, package)
+    if not pacote.equipe.ativa:
+        raise HTTPException(
+            status_code=409,
+            detail='Não é possível gerar relatório de uma equipe inativa.',
+        )
     if not pacote.ativa:
         raise HTTPException(
             status_code=409,
@@ -898,6 +1072,107 @@ async def get_report_pdf(
         media_type='application/pdf',
         headers={'Content-Disposition': f'attachment; filename="{nome}"'},
     )
+
+
+def _exigir_admin() -> Usuario:
+    usuario = usuario_da_requisicao()
+    if usuario.admin:
+        return usuario
+    raise HTTPException(
+        status_code=403,
+        detail='Apenas administradores podem abrir as configurações.',
+    )
+
+
+def _resposta_acessos() -> AcessosResposta:
+    times = auth.times_da_organizacao(token_da_requisicao())
+    dados = catalogo()
+    ativas = sorted(equipe.nome for equipe in dados.equipes if equipe.ativa)
+    acessos = read_access(dados.tree)
+    linhas = [
+        AcessoLinha(
+            id=item.id,
+            rotulo=item.rotulo,
+            equipes=[
+                nome
+                for nome in acessos.get(str(item.id), [])
+                if nome in ativas
+            ],
+        )
+        for item in times
+    ]
+    return AcessosResposta(
+        organizacao=_org_ctx.get() or auth.login_da_organizacao(),
+        linhas=linhas,
+        equipes_ativas=ativas,
+    )
+
+
+@app.post('/teams', response_model=Equipe)
+def post_team(payload: CreateTeamPayload):
+    nome = payload.nome.strip()
+    _run_write(
+        nome,
+        '',
+        lambda dados: create_team_op(
+            dados.tree,
+            usuario_da_requisicao(),
+            payload.nome,
+            payload.descricao,
+        ),
+    )
+    equipe = next(
+        (item for item in catalogo().equipes if item.nome == nome), None
+    )
+    if equipe is None:
+        raise HTTPException(status_code=404, detail='Equipe não encontrada')
+    return equipe
+
+
+@app.post('/teams/{team_name}/deactivate')
+def post_deactivate_team(team_name: str):
+    _run_write(
+        team_name,
+        '',
+        lambda dados: deactivate_team_op(
+            dados.tree, usuario_da_requisicao(), team_name
+        ),
+    )
+    return {'ok': True}
+
+
+@app.post('/teams/{team_name}/activate')
+def post_activate_team(team_name: str):
+    _run_write(
+        team_name,
+        '',
+        lambda dados: activate_team_op(
+            dados.tree, usuario_da_requisicao(), team_name
+        ),
+    )
+    return {'ok': True}
+
+
+@app.get('/settings/acessos', response_model=AcessosResposta)
+def get_acessos():
+    _exigir_admin()
+    return _resposta_acessos()
+
+
+@app.put('/settings/acessos', response_model=AcessosResposta)
+def put_acessos(payload: SalvarAcessosPayload):
+    _exigir_admin()
+    times = auth.times_da_organizacao(token_da_requisicao())
+    escolhas = {str(linha.id): list(linha.equipes) for linha in payload.linhas}
+    ids = [item.id for item in times]
+    _run_write(
+        '',
+        '',
+        lambda dados: save_acessos_op(
+            dados.tree, usuario_da_requisicao(), ids, escolhas
+        ),
+    )
+    return _resposta_acessos()
 
 
 if __name__ == '__main__':

@@ -1,12 +1,14 @@
-from pydantic import BaseModel, Field
 from typing import Any
+
+from pydantic import BaseModel, Field
 
 
 class Usuario(BaseModel):
     id: str
     nome: str
     email: str
-    equipe: str
+    login: str = ''
+    equipes: list[str] = Field(default_factory=list)
     admin: bool
 
 
@@ -36,48 +38,44 @@ class RegraJDM(BaseModel):
     jdm: dict[str, Any]
 
 
-class ActorMixin(BaseModel):
-    actor: Usuario
-
-
-class CreatePackagePayload(ActorMixin):
+class CreatePackagePayload(BaseModel):
     nome: str
     descricao: str = Field(default='', max_length=300)
 
 
-class CreateRulePayload(ActorMixin):
+class CreateRulePayload(BaseModel):
     nome: str
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
 
 
-class SaveRulePayload(ActorMixin):
+class SaveRulePayload(BaseModel):
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
     importante: bool = False
 
 
-class NomePayload(ActorMixin):
+class NomePayload(BaseModel):
     nome: str
     description: str = Field(min_length=1, max_length=500)
 
 
-class CreateCategoriaPayload(ActorMixin):
+class CreateCategoriaPayload(BaseModel):
     nome: str
     cor: str
 
 
-class UpdateCategoriaPayload(ActorMixin):
+class UpdateCategoriaPayload(BaseModel):
     nome: str
     novo_nome: str = ''
     cor: str = ''
 
 
-class DeleteCategoriaPayload(ActorMixin):
+class DeleteCategoriaPayload(BaseModel):
     nome: str
 
 
-class AssignCategoriaPayload(ActorMixin):
+class AssignCategoriaPayload(BaseModel):
     nome: str
     categoria: str = ''
 
@@ -87,20 +85,29 @@ class Categorias(BaseModel):
     categoria_regra: dict[str, str]
 
 
-class DeactivatePackagePayload(ActorMixin):
-    pass
-
-
-class ActivatePackagePayload(ActorMixin):
-    pass
-
-
-class ActivateRulePayload(ActorMixin):
+class ActivateRulePayload(BaseModel):
     nome: str
 
 
-class PublishVersionPayload(ActorMixin):
-    pass
+class CreateTeamPayload(BaseModel):
+    nome: str
+    descricao: str = Field(default='', max_length=300)
+
+
+class AcessoLinha(BaseModel):
+    id: int
+    rotulo: str = ''
+    equipes: list[str] = Field(default_factory=list)
+
+
+class AcessosResposta(BaseModel):
+    organizacao: str
+    linhas: list[AcessoLinha]
+    equipes_ativas: list[str]
+
+
+class SalvarAcessosPayload(BaseModel):
+    linhas: list[AcessoLinha]
 
 
 class ChangelogEntry(BaseModel):

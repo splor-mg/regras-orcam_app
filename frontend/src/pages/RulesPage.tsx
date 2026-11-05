@@ -240,7 +240,8 @@ export function RulesPage() {
   const title = openCategory || packageName
   const versionLabel =
     version === CURRENT_VERSION ? 'versão atual' : `versão ${version}`
-  const canMutate = isHead && !showInactive && pkg?.ativa === true
+  const canMutate =
+    isHead && !showInactive && pkg?.ativa === true && pkg.equipe.ativa
   const showFolders = view === 'pastas' && !openCategory
 
   function ruleActions(rule: Regra) {
@@ -351,7 +352,7 @@ export function RulesPage() {
                 Visualizar Histórico
               </button>
             ) : null}
-            {pkg?.ativa === true ? (
+            {pkg?.ativa === true && pkg.equipe.ativa ? (
               <button
                 type="button"
                 className="btn btn-secondary"

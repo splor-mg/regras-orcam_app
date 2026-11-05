@@ -1,4 +1,6 @@
 import type {
+  AcessoLinha,
+  Acessos,
   Categorias,
   ChangelogEntry,
   ChangelogGroup,
@@ -10,6 +12,12 @@ import type {
 } from './types'
 
 const API_BASE = '/api'
+
+let unauthorized: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: () => void) {
+  unauthorized = handler
+}
 
 export class ApiError extends Error {
   status: number
@@ -28,27 +36,13 @@ type RequestOptions = {
   user?: Usuario | null
 }
 
-function actorBody(body: unknown, user?: Usuario | null): unknown {
-  if (!user) return body
-  if (body === undefined || body === null) {
-    return { actor: user }
-  }
-  if (typeof body === 'object' && !Array.isArray(body)) {
-    return { ...body, actor: user }
-  }
-  return body
-}
-
 async function request<T>(
   method: string,
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
   const headers: HeadersInit = {}
-  if (options.token) {
-    headers.Authorization = `Bearer ${options.token}`
-  }
-  const body = actorBody(options.body, options.user)
+  const body = options.body
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
@@ -56,9 +50,14 @@ async function request<T>(
   const response = await fetch(`${API_BASE}${path}`, {
     method,
     headers,
+    credentials: 'include',
     signal: options.signal,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+
+  if (response.status === 401) {
+    unauthorized?.()
+  }
 
   if (!response.ok) {
     let message = `Falha ao chamar ${path} (${response.status})`
@@ -392,15 +391,14 @@ export async function generateReportPdf(
   for (const ruleName of params.ruleNames ?? []) {
     query.append('rule', ruleName)
   }
-  const headers: HeadersInit = {}
-  if (options?.token) {
-    headers.Authorization = `Bearer ${options.token}`
-  }
   const response = await fetch(`${API_BASE}/reports/pdf?${query.toString()}`, {
     method: 'GET',
-    headers,
+    credentials: 'include',
     signal: options?.signal,
   })
+  if (response.status === 401) {
+    unauthorized?.()
+  }
   if (!response.ok) {
     let message = `Falha ao chamar /reports/pdf (${response.status})`
     try {
@@ -416,4 +414,46 @@ export async function generateReportPdf(
   const blob = await response.blob()
   const nome = nomeDoPdf(response.headers.get('Content-Disposition')) ?? 'relatorio.pdf'
   baixarArquivo(blob, nome)
+}
+
+export function getMe(options?: RequestOptions) {
+  return getJson<Usuario>('/auth/me', options)
+}
+
+export function endSession() {
+  return request<void>('POST', '/auth/logout')
+}
+
+export function getAcessos(options?: RequestOptions) {
+  return getJson<Acessos>('/settings/acessos', options)
+}
+
+export function saveAcessos(linhas: AcessoLinha[], options?: RequestOptions) {
+  return sendJson<Acessos>('PUT', '/settings/acessos', {
+    ...options,
+    body: { linhas },
+  })
+}
+
+export function createTeam(
+  payload: { nome: string; descricao: string },
+  options?: RequestOptions,
+) {
+  return sendJson<Equipe>('POST', '/teams', { ...options, body: payload })
+}
+
+export function deactivateTeam(teamName: string, options?: RequestOptions) {
+  return sendJson<void>(
+    'POST',
+    `/teams/${encodeURIComponent(teamName)}/deactivate`,
+    { ...options, body: {} },
+  )
+}
+
+export function activateTeam(teamName: string, options?: RequestOptions) {
+  return sendJson<void>(
+    'POST',
+    `/teams/${encodeURIComponent(teamName)}/activate`,
+    { ...options, body: {} },
+  )
 }

@@ -39,7 +39,13 @@ cd regras-orcam_app
 cd backend
 
 # create env file
-printf '%s\n' 'SOURCE_REPO=org/repositorio-das-regras' 'GH_TOKEN=token-com-leitura-e-escrita' > .env
+printf '%s\n' \
+  'SOURCE_REPO=org/repositorio-das-regras' \
+  'GH_TOKEN=token-com-leitura-e-escrita' \
+  'GH_ORGANIZATION=splor-mg' \
+  'GH_CLIENT_ID=id-do-oauth-app' \
+  'GH_CLIENT_SECRET=segredo-do-oauth-app' \
+  'FRONTEND_ORIGIN=http://localhost:5173' > .env
 
 # install dependencies
 poetry install
@@ -52,7 +58,7 @@ cd ../frontend
 npm install
 ```
 
-A API lê `SOURCE_REPO` (`dono/repositorio`) e `GH_TOKEN` de `backend/.env`. Com o ambiente virtual ativo, em `backend/`:
+A API lê `SOURCE_REPO` (`dono/repositorio`) e `GH_TOKEN` de `backend/.env`. O login usa um OAuth App do GitHub: `GH_ORGANIZATION` é o login da organização (só membros entram), e `GH_CLIENT_ID` / `GH_CLIENT_SECRET` são as credenciais do app. O callback a cadastrar no GitHub é `{FRONTEND_ORIGIN}/api/auth/callback`. Com o ambiente virtual ativo, em `backend/`:
 
 ```bash
 python main.py

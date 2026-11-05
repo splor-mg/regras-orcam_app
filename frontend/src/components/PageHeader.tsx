@@ -4,7 +4,7 @@ import './PageHeader.css'
 
 type PageHeaderProps = {
   title: string
-  subtitle?: string
+  subtitle?: ReactNode
   onBack?: () => void
   leftControls?: ReactNode
   extraControls?: ReactNode

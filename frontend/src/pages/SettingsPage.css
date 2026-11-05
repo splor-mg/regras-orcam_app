@@ -1,0 +1,66 @@
+.access-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.access-table th,
+.access-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.access-table th {
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.access-table td:first-child {
+  width: 34%;
+  padding-top: 20px;
+  font-weight: 600;
+}
+
+.access-help {
+  margin: 0;
+  max-width: 720px;
+  color: var(--color-text-muted);
+}
+
+.access-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .access-table,
+  .access-table tbody,
+  .access-table tr,
+  .access-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .access-table thead {
+    display: none;
+  }
+
+  .access-table tr {
+    padding: 8px 0 16px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .access-table td {
+    border: 0;
+    padding: 6px 0;
+  }
+
+  .access-table td:first-child {
+    width: auto;
+    padding-top: 8px;
+  }
+}

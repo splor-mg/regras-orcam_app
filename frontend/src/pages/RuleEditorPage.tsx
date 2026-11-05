@@ -56,8 +56,9 @@ export function RuleEditorPage() {
     queryFn: ({ signal }) => getPackages(teamName, { signal, token }),
     enabled: Boolean(teamName),
   })
+  const pacoteAtual = packagesQuery.data?.find((item) => item.nome === packageName)
   const packageFrozen =
-    packagesQuery.data?.find((item) => item.nome === packageName)?.ativa === false
+    pacoteAtual?.ativa === false || pacoteAtual?.equipe.ativa === false
   const editorRef = useRef<JdmEditorHandle>(null)
   const isHead = version === CURRENT_VERSION
   const requestKey = `${teamName}/${packageName}/${version}/${ruleName}`
