@@ -1,9 +1,11 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import {
   ApiError,
   createRule,
   getInactiveRulesByVersion,
+  getPackages,
   getRuleJdm,
   getRulesByVersion,
   saveRuleJdm,
@@ -19,6 +21,7 @@ import {
   paths,
   withInactive,
 } from '../paths'
+import { catalogKeys, invalidatePackageCatalog } from '../query/catalog'
 import type { RuleMode } from '../types'
 
 const JdmEditorAdapter = lazy(() =>
@@ -43,10 +46,18 @@ export function RuleEditorPage() {
   const isNew = /\/new\/(?:view|edit)\/?$/.test(location.pathname)
   const currentMode: RuleMode = mode === 'edit' ? 'edit' : 'view'
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { token, user } = useAuth()
   const { confirm } = useUI()
   const filters = filtersFromState(location.state)
   const { canEdit } = usePermissions(teamName)
+  const packagesQuery = useQuery({
+    queryKey: catalogKeys.packages(token, teamName),
+    queryFn: ({ signal }) => getPackages(teamName, { signal, token }),
+    enabled: Boolean(teamName),
+  })
+  const packageFrozen =
+    packagesQuery.data?.find((item) => item.nome === packageName)?.ativa === false
   const editorRef = useRef<JdmEditorHandle>(null)
   const isHead = version === CURRENT_VERSION
   const requestKey = `${teamName}/${packageName}/${version}/${ruleName}`
@@ -153,7 +164,18 @@ export function RuleEditorPage() {
   const ruleIsInactive =
     !isNew && snapshot?.key === requestKey && snapshot.ativa === false
 
-  if (currentMode === 'edit' && (!canEdit || !isHead || ruleIsInactive)) {
+  if (currentMode === 'edit' && packagesQuery.isPending) {
+    return (
+      <PageShell wide>
+        <p className="page-status">Carregando editor…</p>
+      </PageShell>
+    )
+  }
+
+  if (
+    currentMode === 'edit' &&
+    (packageFrozen || !canEdit || !isHead || ruleIsInactive)
+  ) {
     return (
       <Navigate
         to={
@@ -242,6 +264,7 @@ export function RuleEditorPage() {
       },
     })
     if (!result) return
+    await invalidatePackageCatalog(queryClient, teamName, packageName)
     navigate(paths.rules(teamName, packageName, CURRENT_VERSION), { state: filters })
   }
 

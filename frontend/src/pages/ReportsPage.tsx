@@ -165,13 +165,23 @@ export function ReportsPage() {
   const packages = teamName
     ? (packagesQuery.data ?? []).filter((item) => item.ativa)
     : []
-  const versions = teamName && packageName ? (versionsQuery.data ?? []) : []
+  const selectedPackage = (packagesQuery.data ?? []).find(
+    (item) => item.nome === packageName,
+  )
+  const packageInactive = selectedPackage?.ativa === false
+  const versions =
+    teamName && packageName && !packageInactive ? (versionsQuery.data ?? []) : []
   const rules = (rulesQuery.data ?? []).filter((rule) => rule.ativa)
   const rulesLoaded = Boolean(teamName && packageName && version) && rulesQuery.isFetched
   const feedback = message || (teamsQuery.isError ? MENSAGEM_EQUIPES : '')
   const feedbackError = message ? messageError : teamsQuery.isError
 
   async function handleGenerate() {
+    if (packageInactive) {
+      setMessageError(true)
+      setMessage('Não é possível gerar relatório de um pacote inativo.')
+      return
+    }
     const escolhidas = [...rules]
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))
       .map((rule) => rule.nome)
@@ -263,11 +273,23 @@ export function ReportsPage() {
                   {pkg.nome}
                 </option>
               ))}
+              {packageInactive && selectedPackage ? (
+                <option value={selectedPackage.nome} disabled>
+                  {selectedPackage.nome} (inativo)
+                </option>
+              ) : null}
             </select>
           </label>
         ) : null}
 
-        {packageName ? (
+        {packageInactive ? (
+          <p className="page-status">
+            Este pacote está inativo. Relatórios só podem ser gerados depois
+            que ele for reativado.
+          </p>
+        ) : null}
+
+        {packageName && !packageInactive ? (
           <label className="field">
             Versão
             <select
@@ -289,7 +311,7 @@ export function ReportsPage() {
           </label>
         ) : null}
 
-        {version ? (
+        {version && !packageInactive ? (
           <div className="field">
             Regras
             <RulePicker
@@ -300,7 +322,7 @@ export function ReportsPage() {
           </div>
         ) : null}
 
-        {packageName && version ? (
+        {packageName && version && !packageInactive ? (
           <button
             type="button"
             className="btn btn-primary"

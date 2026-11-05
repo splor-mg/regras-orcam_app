@@ -34,7 +34,7 @@ const SECTIONS: HelpSection[] = [
     title: 'Pacotes, versões e relatórios',
     summary: 'Criar pacotes, publicar uma versão e gerar PDF.',
     paragraphs: [
-      'Quem faz parte da equipe, e também o administrador do sistema, pode criar um pacote em "Criar novo pacote". Desativar um pacote tira ele da lista principal. O interruptor de inativos mostra esses pacotes de novo, para reativar. Se o pacote ainda não tiver regras, a desativação apaga a pasta no repositório.',
+      'Quem faz parte da equipe, e também o administrador do sistema, pode criar um pacote em "Criar novo pacote". Desativar um pacote tira ele da lista principal e o deixa congelado: as regras e o histórico continuam visíveis, mas não é possível criar ou editar regras, alterar categorias, publicar versão ou gerar relatório até reativá-lo. O interruptor de inativos mostra esses pacotes de novo. Se o pacote ainda não tiver regras, a desativação apaga a pasta no repositório.',
       '"Gerar relatório" produz um PDF de uma ou mais regras do pacote na versão escolhida. O mesmo caminho existe na página de relatórios, acessível a partir desses botões.',
       'Em "Visualizar Histórico" dá para pesquisar alterações por data, autor, descrição ou versão. Com permissão de edição na versão atual, "Gerar Nova Versão" publica o que está em andamento e passa a aparecer como uma versão numerada.',
     ],
@@ -45,7 +45,7 @@ const SECTIONS: HelpSection[] = [
     title: 'Regras e categorias',
     summary: 'Incluir, organizar e consultar as regras de um pacote.',
     paragraphs: [
-      'Na versão atual, "Nova regra" abre o editor. Cada regra pode ser visualizada, editada, categorizada, desativada ou reativada, de acordo com a permissão da sua conta. Essas ações ficam no cartão da regra.',
+      'Na versão atual de um pacote ativo, "Nova regra" abre o editor. Cada regra pode ser visualizada, editada, categorizada, desativada ou reativada, de acordo com a permissão da sua conta. Essas ações ficam no cartão da regra. Em um pacote inativo, a lista serve só para consulta.',
       'As categorias aparecem de duas formas, alternadas pelos ícones ao lado do título: bandeiras coloridas junto do nome, ou pastas. A escolha fica gravada neste navegador. Dentro de uma pasta, o caminho no topo volta para a lista de categorias do pacote.',
       'O interruptor de inativos, na mesma barra, troca a lista entre regras ativas e desativadas. Uma regra desativada continua no histórico e pode ser reativada na versão atual.',
     ],

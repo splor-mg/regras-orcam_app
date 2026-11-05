@@ -240,7 +240,7 @@ export function RulesPage() {
   const title = openCategory || packageName
   const versionLabel =
     version === CURRENT_VERSION ? 'versão atual' : `versão ${version}`
-  const canMutate = isHead && !showInactive && pkg?.ativa !== false
+  const canMutate = isHead && !showInactive && pkg?.ativa === true
   const showFolders = view === 'pastas' && !openCategory
 
   function ruleActions(rule: Regra) {
@@ -262,7 +262,7 @@ export function RulesPage() {
         {
           label: 'Editar',
           icon: <IconPencil />,
-          show: canEdit && isHead && !showInactive,
+          show: canEdit && canMutate,
           onClick: () =>
             go(paths.rule(teamName, packageName, version, rule.nome, 'edit')),
         },
@@ -282,7 +282,7 @@ export function RulesPage() {
         {
           label: 'Reativar',
           icon: <IconRestore />,
-          show: canEdit && isHead && showInactive,
+          show: canEdit && isHead && showInactive && pkg?.ativa === true,
           onClick: () => void handleActivate(rule.nome),
         },
       ],
@@ -351,18 +351,20 @@ export function RulesPage() {
                 Visualizar Histórico
               </button>
             ) : null}
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() =>
-                navigate(
-                  `${paths.reports}?team=${encodeURIComponent(teamName)}&package=${encodeURIComponent(packageName)}&version=${encodeURIComponent(version)}`,
-                )
-              }
-            >
-              <IconReport size={16} />
-              Gerar Relatórios
-            </button>
+            {pkg?.ativa === true ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  navigate(
+                    `${paths.reports}?team=${encodeURIComponent(teamName)}&package=${encodeURIComponent(packageName)}&version=${encodeURIComponent(version)}`,
+                  )
+                }
+              >
+                <IconReport size={16} />
+                Gerar Relatórios
+              </button>
+            ) : null}
           </>
         }
       />
