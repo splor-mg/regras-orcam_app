@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { ApiError, getAcessos, saveAcessos } from '../api'
 import { IconChevron } from '../components/icons'
 import { PageHeader, PageShell } from '../components/PageHeader'
@@ -12,6 +12,7 @@ import './SettingsPage.css'
 export function SettingsPage() {
   const { isAdmin } = usePermissions()
   const { token } = useAuth()
+  const navigate = useNavigate()
   const fetcher = useCallback(
     (signal: AbortSignal) => getAcessos({ signal, token }),
     [token],
@@ -47,6 +48,17 @@ export function SettingsPage() {
   function atualizar(id: number, equipes: string[]) {
     setEdits((atual) => ({ ...atual, [id]: equipes }))
     setMessage('')
+  }
+
+  function descartar() {
+    setEdits(null)
+    setMessage('')
+    setMessageError(false)
+  }
+
+  function voltar() {
+    descartar()
+    navigate(-1)
   }
 
   async function salvar() {
@@ -86,6 +98,7 @@ export function SettingsPage() {
             'Gestão de equipes e seus acessos.'
           )
         }
+        onBack={voltar}
       />
       {state.status === 'loading' || (state.status === 'ready' && linhas === null) ? (
         <p className="page-status">Carregando times…</p>
@@ -129,6 +142,14 @@ export function SettingsPage() {
             lista e time renomeado muda de nome.
           </p>
           <div className="access-actions">
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={!dirty || busy}
+              onClick={descartar}
+            >
+              Cancelar
+            </button>
             <button
               type="button"
               className="btn btn-primary"

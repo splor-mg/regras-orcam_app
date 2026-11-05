@@ -51,8 +51,14 @@ export function AppHeader() {
       <div className="app-header-user">
         {user ? (
           <div className="app-header-user-copy">
-            <strong>{user.nome}</strong>
-            <span>{user.login ? `@${user.login}` : user.email}</span>
+            <strong>{user.nome.trim() || user.login}</strong>
+            <span>
+              {user.admin
+                ? 'system admin'
+                : user.equipes.length
+                  ? user.equipes.join(', ')
+                  : ''}
+            </span>
           </div>
         ) : null}
         {user?.admin ? (
