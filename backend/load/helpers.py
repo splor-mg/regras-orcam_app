@@ -9,7 +9,7 @@ from typing import Any
 import aiohttp
 from cachetools import TTLCache
 
-from config import get_settings
+from github_app import get_github_token
 
 _TAGS_PAGE = 100
 GITHUB_API = 'https://api.github.com'
@@ -54,7 +54,7 @@ def clear_cached_head() -> None:
 
 
 def _github_headers() -> dict[str, str]:
-    token = get_settings().github_token
+    token = get_github_token()
     return {
         'Accept': 'application/vnd.github+json',
         'Authorization': f'Bearer {token}',

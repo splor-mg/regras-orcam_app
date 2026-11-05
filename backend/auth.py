@@ -6,6 +6,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from typing import Any
 
 from cachetools import TTLCache
@@ -22,6 +23,7 @@ _HTTP_PROIBIDO = 403
 _HTTP_AUSENTE = 404
 _cache: TTLCache[str, IdentidadeGithub] = TTLCache(maxsize=200, ttl=_CACHE_TTL)
 _lock = threading.Lock()
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class SessaoInvalida(Exception):
@@ -34,6 +36,16 @@ class ForaDaOrganizacao(Exception):
 
 class ConfigAusente(Exception):
     pass
+
+
+class PermissaoAppAusente(Exception):
+    """O GitHub App não tem permissão de organização para ler membros."""
+
+
+@dataclass(frozen=True)
+class TokensUsuario:
+    access_token: str
+    refresh_token: str | None = None
 
 
 def origem_frontend() -> str:
@@ -50,7 +62,8 @@ def login_da_organizacao() -> str:
         bruto = os.environ['GH_ORGANIZATION'].strip()
     except KeyError as exc:
         raise ConfigAusente(
-            'Configure GH_ORGANIZATION, GH_CLIENT_ID e GH_CLIENT_SECRET.'
+            'Configure GH_ORGANIZATION, GH_APP_CLIENT_ID e '
+            'GH_APP_CLIENT_SECRET.'
         ) from exc
     if 'github.com/' in bruto:
         bruto = bruto.split('github.com/', 1)[1]
@@ -63,38 +76,60 @@ def login_da_organizacao() -> str:
 def _credenciais() -> tuple[str, str, str]:
     org = login_da_organizacao()
     try:
-        client_id = os.environ['GH_CLIENT_ID'].strip()
-        client_secret = os.environ['GH_CLIENT_SECRET'].strip()
+        client_id = os.environ['GH_APP_CLIENT_ID'].strip()
+        client_secret = os.environ['GH_APP_CLIENT_SECRET'].strip()
     except KeyError as exc:
         raise ConfigAusente(
-            'Configure GH_ORGANIZATION, GH_CLIENT_ID e GH_CLIENT_SECRET.'
+            'Configure GH_ORGANIZATION, GH_APP_CLIENT_ID e '
+            'GH_APP_CLIENT_SECRET.'
         ) from exc
     if not client_id or not client_secret:
         raise ConfigAusente(
-            'Configure GH_ORGANIZATION, GH_CLIENT_ID e GH_CLIENT_SECRET.'
+            'Configure GH_ORGANIZATION, GH_APP_CLIENT_ID e '
+            'GH_APP_CLIENT_SECRET.'
         )
     return client_id, client_secret, org
 
 
 def url_de_login(state: str) -> str:
+    """URL de autorização do GitHub App (fluxo web do próprio App).
+
+    As permissões vêm do cadastro do App. ``offline_access`` pede access
+    token com expiração e refresh token.
+    """
     client_id, _, _ = _credenciais()
     query = urllib.parse.urlencode({
         'client_id': client_id,
         'redirect_uri': redirect_uri(),
-        'scope': 'read:org read:user',
+        'scope': 'offline_access',
         'state': state,
+        'allow_signup': 'false',
     })
     return f'https://github.com/login/oauth/authorize?{query}'
 
 
-def trocar_codigo(code: str) -> str:
+def trocar_codigo(code: str) -> TokensUsuario:
     client_id, client_secret, _ = _credenciais()
-    body = json.dumps({
+    return _pedir_tokens({
         'client_id': client_id,
         'client_secret': client_secret,
         'code': code,
         'redirect_uri': redirect_uri(),
-    }).encode()
+    })
+
+
+def renovar_tokens(refresh_token: str) -> TokensUsuario:
+    client_id, client_secret, _ = _credenciais()
+    return _pedir_tokens({
+        'client_id': client_id,
+        'client_secret': client_secret,
+        'grant_type': 'refresh_token',
+        'refresh_token': refresh_token,
+    })
+
+
+def _pedir_tokens(corpo: dict[str, str]) -> TokensUsuario:
+    body = json.dumps(corpo).encode()
     status, _, raw = _abrir(
         None,
         'https://github.com/login/oauth/access_token',
@@ -104,10 +139,15 @@ def trocar_codigo(code: str) -> str:
     if status >= _HTTP_ERRO:
         raise GitHubError(status, 'Falha ao concluir o login no GitHub.')
     payload = json.loads(raw.decode() or '{}')
+    if payload.get('error'):
+        raise SessaoInvalida()
     token = payload.get('access_token')
     if not isinstance(token, str) or not token:
         raise GitHubError(401, 'O GitHub não devolveu um token de acesso.')
-    return token
+    refresh = payload.get('refresh_token')
+    if not isinstance(refresh, str) or not refresh:
+        refresh = None
+    return TokensUsuario(access_token=token, refresh_token=refresh)
 
 
 def identidade(token: str) -> IdentidadeGithub:
@@ -152,16 +192,29 @@ def _filiacao(token: str, org: str) -> dict[str, Any]:
     status, _, raw = _abrir(token, f'{API}{caminho}')
     if status == _HTTP_SESSAO:
         raise SessaoInvalida()
+    detalhe = raw.decode(errors='replace')
+    if status == _HTTP_PROIBIDO and _falta_permissao_membros(detalhe):
+        raise PermissaoAppAusente()
     if status in {_HTTP_PROIBIDO, _HTTP_AUSENTE}:
         raise ForaDaOrganizacao()
     if status >= _HTTP_ERRO:
         raise GitHubError(
             status, 'Falha ao consultar a organização no GitHub.'
         )
-    payload = json.loads(raw.decode() or '{}')
+    payload = json.loads(detalhe or '{}')
     if not isinstance(payload, dict) or payload.get('state') != 'active':
         raise ForaDaOrganizacao()
     return payload
+
+
+def _falta_permissao_membros(detalhe: str) -> bool:
+    texto = detalhe.casefold()
+    return (
+        'resource not accessible by integration' in texto
+        or 'must have admin rights' in texto
+        or 'organization permission' in texto
+        or '"members"' in texto
+    )
 
 
 def _ids_dos_times(token: str, org: str) -> tuple[int, ...]:
@@ -241,7 +294,7 @@ def _abrir(
         req_headers.update(headers)
     request = urllib.request.Request(url, data=data, headers=req_headers)
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with _opener.open(request, timeout=30) as response:
             return response.status, response.headers, response.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.headers, exc.read()

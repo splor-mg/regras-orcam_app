@@ -41,11 +41,13 @@ cd backend
 # create env file
 printf '%s\n' \
   'SOURCE_REPO=org/repositorio-das-regras' \
-  'GH_TOKEN=token-com-leitura-e-escrita' \
   'GH_ORGANIZATION=splor-mg' \
-  'GH_CLIENT_ID=id-do-oauth-app' \
-  'GH_CLIENT_SECRET=segredo-do-oauth-app' \
-  'FRONTEND_ORIGIN=http://localhost:5173' > .env
+  'FRONTEND_ORIGIN=http://localhost:5173' \
+  'GH_APP_ID=id-do-github-app' \
+  'GH_APP_INSTALLATION_ID=id-da-instalacao' \
+  'GH_APP_PRIVATE_KEY=.github-app.pem' \
+  'GH_APP_CLIENT_ID=client-id-do-github-app' \
+  'GH_APP_CLIENT_SECRET=client-secret-do-github-app' > .env
 
 # install dependencies
 poetry install
@@ -58,7 +60,7 @@ cd ../frontend
 npm install
 ```
 
-A API lê `SOURCE_REPO` (`dono/repositorio`) e `GH_TOKEN` de `backend/.env`. O login usa um OAuth App do GitHub: `GH_ORGANIZATION` é o login da organização (só membros entram), e `GH_CLIENT_ID` / `GH_CLIENT_SECRET` são as credenciais do app. O callback a cadastrar no GitHub é `{FRONTEND_ORIGIN}/api/auth/callback`. Com o ambiente virtual ativo, em `backend/`:
+A API lê `SOURCE_REPO` (`dono/repositorio`) de `backend/.env`. Tudo passa pelo GitHub App: instalação (`GH_APP_ID`, `GH_APP_INSTALLATION_ID`, `GH_APP_PRIVATE_KEY`) para ler e gravar o repositório, e Client ID/Secret do mesmo App (`GH_APP_CLIENT_ID`, `GH_APP_CLIENT_SECRET`) para o login. `GH_ORGANIZATION` é o login da organização (só membros entram). No App, cadastre o callback `{FRONTEND_ORIGIN}/api/auth/callback`, ative a identificação de usuários e conceda **Members: Read-only** na organização e **Contents** no repositório. Com o ambiente virtual ativo, em `backend/`:
 
 ```bash
 python main.py

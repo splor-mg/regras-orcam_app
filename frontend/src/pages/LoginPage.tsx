@@ -6,10 +6,12 @@ import './LoginPage.css'
 
 const ERROS: Record<string, string> = {
   fora: 'Sua conta GitHub não faz parte da organização.',
+  permissao:
+    'O GitHub App precisa da permissão de organização Members: Read-only. Aceite a permissão na instalação do App e entre de novo.',
   falha: 'Não foi possível concluir o login.',
   cancelado: 'O login foi cancelado.',
   config:
-    'O login GitHub ainda não está configurado. Defina GH_ORGANIZATION, GH_CLIENT_ID e GH_CLIENT_SECRET.',
+    'O login GitHub ainda não está configurado. Defina GH_ORGANIZATION, GH_APP_CLIENT_ID e GH_APP_CLIENT_SECRET.',
 }
 
 export function LoginPage() {

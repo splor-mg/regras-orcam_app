@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { AuthGuard } from './components/AuthGuard'
-import { CallbackPage } from './pages/CallbackPage'
 import { ChangelogPage } from './pages/ChangelogPage'
 import { HelpPage } from './pages/HelpPage'
 import { LoginPage } from './pages/LoginPage'
@@ -34,7 +33,6 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/callback" element={<CallbackPage />} />
       <Route element={<AuthGuard />}>
         <Route path="/" element={<Navigate to="/teams" replace />} />
         <Route path="/teams" element={<TeamsPage />} />

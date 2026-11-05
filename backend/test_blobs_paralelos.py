@@ -31,7 +31,8 @@ def test_caches_ejetam_alem_de_500():
         helpers._blob_cache.clear()
 
 
-def test_blobs_baixam_juntos_e_depois_usam_cache():
+def test_blobs_baixam_juntos_e_depois_usam_cache(monkeypatch):
+    monkeypatch.setattr(helpers, 'get_github_token', lambda: 'ghs_teste')
     asyncio.run(_cenario())
 
 

@@ -103,11 +103,22 @@ app.add_middleware(
 )
 
 COOKIE_SESSAO = 'gh_session'
+COOKIE_REFRESH = 'gh_refresh'
 COOKIE_ESTADO = 'gh_state'
+_SESSAO_DIAS = 7
+_REFRESH_DIAS = 180
 _ROTAS_PUBLICAS = {'/auth/login', '/auth/callback', '/auth/logout'}
 _usuario_ctx: ContextVar[Usuario | None] = ContextVar('usuario', default=None)
 _token_ctx: ContextVar[str | None] = ContextVar('gh_token', default=None)
 _org_ctx: ContextVar[str] = ContextVar('org_nome', default='')
+
+
+@dataclass(frozen=True)
+class SessaoPronta:
+    token: str
+    ident: IdentidadeGithub
+    usuario: Usuario
+    tokens: auth.TokensUsuario | None = None
 
 
 def usuario_da_requisicao() -> Usuario:
@@ -134,15 +145,32 @@ def montar_usuario_atual(ident: IdentidadeGithub) -> Usuario:
     return montar_usuario(ident, read_access(dados.tree), ativas)
 
 
-def _gravar_sessao(response: Response, token: str) -> None:
+def _gravar_sessao(
+    response: Response,
+    tokens: auth.TokensUsuario,
+) -> None:
     response.set_cookie(
         COOKIE_SESSAO,
-        token,
+        tokens.access_token,
         httponly=True,
         samesite='lax',
         path='/',
-        max_age=60 * 60 * 12,
+        max_age=60 * 60 * 24 * _SESSAO_DIAS,
     )
+    if tokens.refresh_token:
+        response.set_cookie(
+            COOKIE_REFRESH,
+            tokens.refresh_token,
+            httponly=True,
+            samesite='lax',
+            path='/',
+            max_age=60 * 60 * 24 * _REFRESH_DIAS,
+        )
+
+
+def _apagar_sessao(response: Response) -> None:
+    response.delete_cookie(COOKIE_SESSAO, path='/')
+    response.delete_cookie(COOKIE_REFRESH, path='/')
 
 
 def _limpar_estado(response: Response) -> None:
@@ -159,30 +187,81 @@ def _redirecionar_login(erro: str) -> RedirectResponse:
 def _negar_sessao(detail: str, status: int, apagar: bool) -> JSONResponse:
     resposta = JSONResponse({'detail': detail}, status_code=status)
     if apagar:
-        resposta.delete_cookie(COOKIE_SESSAO, path='/')
+        _apagar_sessao(resposta)
     return resposta
+
+
+def _carregar_identidade(
+    token: str,
+) -> tuple[IdentidadeGithub, Usuario]:
+    ident = auth.identidade(token)
+    return ident, montar_usuario_atual(ident)
+
+
+def _renovar_sessao(
+    refresh: str,
+) -> tuple[str, IdentidadeGithub, Usuario, auth.TokensUsuario]:
+    tokens = auth.renovar_tokens(refresh)
+    ident, usuario = _carregar_identidade(tokens.access_token)
+    return tokens.access_token, ident, usuario, tokens
 
 
 async def _preparar_sessao(
     request: Request,
-) -> JSONResponse | tuple[str, IdentidadeGithub, Usuario]:
+) -> JSONResponse | SessaoPronta:
     token = request.cookies.get(COOKIE_SESSAO)
-    if not token:
+    refresh = request.cookies.get(COOKIE_REFRESH)
+    if not token and not refresh:
         return _negar_sessao('Faça login para continuar.', 401, False)
     try:
-        ident = await run_in_threadpool(auth.identidade, token)
-        usuario = await run_in_threadpool(montar_usuario_atual, ident)
-    except auth.SessaoInvalida:
+        return await _abrir_sessao(token, refresh)
+    except (
+        auth.SessaoInvalida,
+        auth.ForaDaOrganizacao,
+        auth.PermissaoAppAusente,
+        auth.ConfigAusente,
+        GitHubError,
+    ) as exc:
+        return _negar_por_falha(exc)
+
+
+def _negar_por_falha(exc: Exception) -> JSONResponse:
+    if isinstance(exc, auth.SessaoInvalida):
         return _negar_sessao('Sessão expirada. Entre novamente.', 401, True)
-    except auth.ForaDaOrganizacao:
+    if isinstance(exc, auth.ForaDaOrganizacao):
         return _negar_sessao(
             'Sua conta não faz parte da organização.', 401, True
         )
-    except auth.ConfigAusente as exc:
+    if isinstance(exc, auth.PermissaoAppAusente):
+        return _negar_sessao(
+            'O GitHub App precisa da permissão Members: Read-only.',
+            403,
+            True,
+        )
+    if isinstance(exc, auth.ConfigAusente):
         return _negar_sessao(str(exc), 500, False)
-    except GitHubError:
-        return _negar_sessao('Falha ao consultar o GitHub.', 502, False)
-    return token, ident, usuario
+    return _negar_sessao('Falha ao consultar o GitHub.', 502, False)
+
+
+async def _abrir_sessao(
+    token: str | None,
+    refresh: str | None,
+) -> SessaoPronta:
+    if token:
+        try:
+            ident, usuario = await run_in_threadpool(
+                _carregar_identidade, token
+            )
+            return SessaoPronta(token, ident, usuario)
+        except auth.SessaoInvalida:
+            if not refresh:
+                raise
+    if not refresh:
+        raise auth.SessaoInvalida()
+    access, ident, usuario, tokens = await run_in_threadpool(
+        _renovar_sessao, refresh
+    )
+    return SessaoPronta(access, ident, usuario, tokens)
 
 
 @app.middleware('http')
@@ -192,16 +271,18 @@ async def exige_login(request: Request, call_next):
     preparada = await _preparar_sessao(request)
     if isinstance(preparada, JSONResponse):
         return preparada
-    token, ident, usuario = preparada
-    token_reset = _token_ctx.set(token)
-    usuario_reset = _usuario_ctx.set(usuario)
-    org_reset = _org_ctx.set(ident.org_nome)
+    token_reset = _token_ctx.set(preparada.token)
+    usuario_reset = _usuario_ctx.set(preparada.usuario)
+    org_reset = _org_ctx.set(preparada.ident.org_nome)
     try:
-        return await call_next(request)
+        response = await call_next(request)
     finally:
         _token_ctx.reset(token_reset)
         _usuario_ctx.reset(usuario_reset)
         _org_ctx.reset(org_reset)
+    if preparada.tokens is not None:
+        _gravar_sessao(response, preparada.tokens)
+    return response
 
 
 @app.get('/auth/login')
@@ -241,24 +322,26 @@ def callback_github(
     ):
         return _redirecionar_login('falha')
     try:
-        token = auth.trocar_codigo(code)
-        auth.identidade(token)
+        tokens = auth.trocar_codigo(code)
+        auth.identidade(tokens.access_token)
     except auth.ForaDaOrganizacao:
         return _redirecionar_login('fora')
+    except auth.PermissaoAppAusente:
+        return _redirecionar_login('permissao')
     except (auth.SessaoInvalida, auth.ConfigAusente, GitHubError):
         return _redirecionar_login('falha')
     response = RedirectResponse(
         f'{auth.origem_frontend()}/teams', status_code=302
     )
     _limpar_estado(response)
-    _gravar_sessao(response, token)
+    _gravar_sessao(response, tokens)
     return response
 
 
 @app.post('/auth/logout', status_code=204)
 def logout_github():
     response = Response(status_code=204)
-    response.delete_cookie(COOKIE_SESSAO, path='/')
+    _apagar_sessao(response)
     return response
 
 

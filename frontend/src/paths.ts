@@ -35,7 +35,6 @@ export function filtersFromState(state: unknown): NavFilters {
 
 export const paths = {
   login: '/login',
-  callback: '/callback',
   teams: '/teams',
   team: (teamName: string) => `/teams/${enc(teamName)}`,
   package: (teamName: string, packageName: string) =>
