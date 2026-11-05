@@ -50,6 +50,7 @@ quote-style = 'single'
 
 [tool.pytest.ini_options]
 pythonpath = '.'
+testpaths = ['tests']
 addopts = '-p no:warnings'
 
 
