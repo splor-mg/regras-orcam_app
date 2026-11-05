@@ -29,7 +29,7 @@ COPY backend/pyproject.toml backend/poetry.lock ./
 COPY README.md ./README.md
 RUN poetry install --only main --no-root
 
-COPY backend/main.py backend/config.py backend/models.py ./
+COPY backend/main.py backend/config.py backend/models.py backend/auth.py backend/github_app.py ./
 COPY backend/load ./load
 COPY backend/reports ./reports
 
