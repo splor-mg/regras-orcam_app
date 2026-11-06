@@ -38,6 +38,7 @@ import {
   paths,
   withInactive,
   type NavFilters,
+  type ReturnLocation,
 } from '../paths'
 import type { Categorias, Regra } from '../types'
 
@@ -358,11 +359,17 @@ export function RulesPage() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() =>
+                onClick={() => {
+                  const returnTo: ReturnLocation = {
+                    pathname: location.pathname,
+                    search: location.search,
+                    state: location.state,
+                  }
                   navigate(
                     `${paths.reports}?team=${encodeURIComponent(teamName)}&package=${encodeURIComponent(packageName)}&version=${encodeURIComponent(version)}`,
+                    { state: { returnTo } },
                   )
-                }
+                }}
               >
                 <IconReport size={16} />
                 Gerar Relatórios

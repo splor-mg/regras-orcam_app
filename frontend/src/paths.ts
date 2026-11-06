@@ -33,6 +33,31 @@ export function filtersFromState(state: unknown): NavFilters {
   }
 }
 
+export type ReturnLocation = {
+  pathname: string
+  search: string
+  state?: unknown
+}
+
+export function returnLocationFrom(state: unknown): ReturnLocation | null {
+  if (!state || typeof state !== 'object' || !('returnTo' in state)) return null
+  const value = (state as { returnTo?: unknown }).returnTo
+  if (!value || typeof value !== 'object') return null
+  const page = value as Partial<ReturnLocation>
+  if (
+    typeof page.pathname !== 'string' ||
+    !page.pathname.startsWith('/') ||
+    page.pathname.startsWith('//')
+  ) {
+    return null
+  }
+  return {
+    pathname: page.pathname,
+    search: typeof page.search === 'string' ? page.search : '',
+    state: page.state,
+  }
+}
+
 export const paths = {
   login: '/login',
   teams: '/teams',

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { activatePackage, deactivatePackage, getPackages, getTeams } from '../api'
 import { CreatePackageModal } from '../components/CreatePackageModal'
 import { ItemCard, ItemCollection } from '../components/ItemCard'
@@ -22,12 +22,14 @@ import {
   INACTIVE_PARAM,
   paths,
   type NavFilters,
+  type ReturnLocation,
 } from '../paths'
 import { catalogKeys } from '../query/catalog'
 
 export function PackagesPage() {
   const { teamName = '' } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { token, user } = useAuth()
   const { confirm } = useUI()
@@ -119,9 +121,16 @@ export function PackagesPage() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() =>
-                  navigate(`${paths.reports}?team=${encodeURIComponent(teamName)}`)
-                }
+                onClick={() => {
+                  const returnTo: ReturnLocation = {
+                    pathname: location.pathname,
+                    search: location.search,
+                    state: location.state,
+                  }
+                  navigate(`${paths.reports}?team=${encodeURIComponent(teamName)}`, {
+                    state: { returnTo },
+                  })
+                }}
               >
                 <IconReport size={16} />
                 Gerar relatório

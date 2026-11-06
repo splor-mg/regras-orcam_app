@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   generateReportPdf,
   getPackageVersions,
@@ -11,7 +11,7 @@ import {
 import { PageHeader, PageShell } from '../components/PageHeader'
 import { IconChevron, IconReport } from '../components/icons'
 import { useAuth } from '../contexts/AuthContext'
-import { paths } from '../paths'
+import { paths, returnLocationFrom, type ReturnLocation } from '../paths'
 import { catalogKeys } from '../query/catalog'
 import type { Regra } from '../types'
 
@@ -104,6 +104,9 @@ function RulePicker({
 export function ReportsPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const origemRef = useRef<ReturnLocation | null>(returnLocationFrom(location.state))
+  const stateRef = useRef(location.state)
   const { token } = useAuth()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -122,7 +125,7 @@ export function ReportsPage() {
         else next.delete(key)
       }
       next.delete('rule')
-      setParams(next, { replace: true })
+      setParams(next, { replace: true, state: stateRef.current })
     },
     [params, setParams],
   )
@@ -134,7 +137,7 @@ export function ReportsPage() {
       for (const nome of nomes) next.append('rule', nome)
       setMessage('')
       setMessageError(false)
-      setParams(next, { replace: true })
+      setParams(next, { replace: true, state: stateRef.current })
     },
     [params, setParams],
   )
@@ -215,20 +218,35 @@ export function ReportsPage() {
     }
   }
 
+  function voltar() {
+    const origem = origemRef.current ?? returnLocationFrom(location.state)
+    if (origem) {
+      navigate(
+        { pathname: origem.pathname, search: origem.search },
+        { replace: true, state: origem.state },
+      )
+      return
+    }
+    const indice = (window.history.state as { idx?: number } | null)?.idx
+    if (typeof indice === 'number' && indice > 0) {
+      navigate(-1)
+      return
+    }
+    navigate(
+      packageName && version
+        ? paths.rules(teamName, packageName, version)
+        : teamName
+          ? paths.team(teamName)
+          : paths.teams,
+    )
+  }
+
   return (
     <PageShell>
       <PageHeader
         title="Relatórios"
         subtitle="Selecione o pacote, a versão e uma ou mais regras."
-        onBack={() =>
-          navigate(
-            packageName && version
-              ? paths.rules(teamName, packageName, version)
-              : teamName
-                ? paths.team(teamName)
-                : paths.teams,
-          )
-        }
+        onBack={voltar}
       />
 
       <form className="report-form" onSubmit={(event) => event.preventDefault()}>
