@@ -24,8 +24,8 @@ const SECTIONS: HelpSection[] = [
     summary: 'Equipes, pacotes, regras e o menu lateral.',
     paragraphs: [
       'O catálogo organiza o conteúdo em três níveis: equipe, pacote e regra. Na página inicial, escolha uma equipe para ver os pacotes dela. Dentro de um pacote, a lista mostra as regras da versão selecionada.',
-      'A versão atual reúne o trabalho em andamento. As demais versões são publicações anteriores e servem para consulta: nelas não é possível criar, editar ou desativar regras.',
-      'O ícone de menu, à esquerda do título na barra superior, abre e fecha o painel lateral. A seta ao lado de uma equipe mostra os pacotes ativos; a seta do pacote mostra as regras da versão atual. Se não houver nada para listar, aparece "Equipe vazia" ou "Pacote vazio".',
+      'A versão atual (aguardando release) reúne o trabalho em andamento. As demais versões são publicações anteriores e servem para consulta: nelas não é possível criar, editar ou desativar regras.',
+      'O ícone de menu, à esquerda do título na barra superior, abre e fecha o painel lateral. A seta ao lado de uma equipe mostra os pacotes ativos; a seta do pacote mostra as regras da versão atual (aguardando release). Se não houver nada para listar, aparece "Equipe vazia" ou "Pacote vazio".',
     ],
     links: [],
   },
@@ -36,7 +36,7 @@ const SECTIONS: HelpSection[] = [
     paragraphs: [
       'Quem faz parte da equipe, e também o administrador do sistema, pode criar um pacote em "Criar novo pacote". Desativar um pacote tira ele da lista principal e o deixa congelado: as regras e o histórico continuam visíveis, mas não é possível criar ou editar regras, alterar categorias, publicar versão ou gerar relatório até reativá-lo. O interruptor de inativos mostra esses pacotes de novo. Se o pacote ainda não tiver regras, a desativação apaga a pasta no repositório.',
       '"Gerar relatório" produz um PDF de uma ou mais regras do pacote na versão escolhida. O mesmo caminho existe na página de relatórios, acessível a partir desses botões.',
-      'Em "Visualizar Histórico" dá para pesquisar alterações por data, autor, descrição ou versão. Com permissão de edição na versão atual, "Gerar Nova Versão" publica o que está em andamento e passa a aparecer como uma versão numerada.',
+      'Em "Visualizar Histórico" dá para pesquisar alterações por data, autor, descrição ou versão. Com permissão de edição na versão atual (aguardando release), "Gerar Nova Versão" publica o que está em andamento e passa a aparecer como uma versão numerada.',
     ],
     links: [],
   },
@@ -45,9 +45,9 @@ const SECTIONS: HelpSection[] = [
     title: 'Regras e categorias',
     summary: 'Incluir, organizar e consultar as regras de um pacote.',
     paragraphs: [
-      'Na versão atual de um pacote ativo, "Nova regra" abre o editor. Cada regra pode ser visualizada, editada, categorizada, desativada ou reativada, de acordo com a permissão da sua conta. Essas ações ficam no cartão da regra. Em um pacote inativo, a lista serve só para consulta.',
+      'Na versão atual (aguardando release) de um pacote ativo, "Nova regra" abre o editor. Cada regra pode ser visualizada, editada, categorizada, desativada ou reativada, de acordo com a permissão da sua conta. Essas ações ficam no cartão da regra. Em um pacote inativo, a lista serve só para consulta.',
       'As categorias aparecem de duas formas, alternadas pelos ícones ao lado do título: bandeiras coloridas junto do nome, ou pastas. A escolha fica gravada neste navegador. Dentro de uma pasta, o caminho no topo volta para a lista de categorias do pacote.',
-      'O interruptor de inativos, na mesma barra, troca a lista entre regras ativas e desativadas. Uma regra desativada continua no histórico e pode ser reativada na versão atual.',
+      'O interruptor de inativos, na mesma barra, troca a lista entre regras ativas e desativadas. Uma regra desativada continua no histórico e pode ser reativada na versão atual (aguardando release).',
     ],
     links: [],
   },
@@ -58,7 +58,7 @@ const SECTIONS: HelpSection[] = [
     paragraphs: [
       'O editor desenha a regra como um grafo JDM, o formato usado pelo GoRules. Arraste um nó da paleta para a tela e ligue a saída de um nó à entrada de outro. O fluxo segue da esquerda para a direita: um nó de entrada, nós de processamento e, se fizer sentido, um nó de saída.',
       'Tabelas de decisão servem para várias condições e resultados. Expressões calculam ou reorganizam dados. Funções entram quando a lógica não cabe numa tabela. O nó decision deste catálogo aponta para outra regra do mesmo pacote; a chave mostrada acima do editor é o nome usado nessa referência.',
-      '"Salvar" grava o desenho na versão atual. Para olhar a regra sem alterar, abra-a em visualização. Os tutoriais abaixo são do GoRules e explicam o editor, a linguagem das expressões e alguns modelos prontos.',
+      '"Salvar" grava o desenho na versão atual (aguardando release). Para olhar a regra sem alterar, abra-a em visualização. Os tutoriais abaixo são do GoRules e explicam o editor, a linguagem das expressões e alguns modelos prontos.',
     ],
     links: [
       {

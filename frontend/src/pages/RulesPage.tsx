@@ -239,7 +239,9 @@ export function RulesPage() {
 
   const title = openCategory || packageName
   const versionLabel =
-    version === CURRENT_VERSION ? 'versão atual' : `versão ${version}`
+    version === CURRENT_VERSION
+      ? 'versão atual (aguardando release)'
+      : `versão ${version}`
   const canMutate =
     isHead && !showInactive && pkg?.ativa === true && pkg.equipe.ativa
   const showFolders = view === 'pastas' && !openCategory

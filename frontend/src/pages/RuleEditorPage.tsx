@@ -273,7 +273,7 @@ export function RuleEditorPage() {
     <PageShell wide>
       <PageHeader
         title={isNew ? 'Nova regra' : ruleName}
-        subtitle={`${packageName} · ${version === CURRENT_VERSION ? 'versão atual' : `versão ${version}`}${currentMode === 'view' ? ' · visualização' : ' · edição'}`}
+        subtitle={`${packageName} · ${version === CURRENT_VERSION ? 'versão atual (aguardando release)' : `versão ${version}`}${currentMode === 'view' ? ' · visualização' : ' · edição'}`}
         onBack={() => void handleBack()}
         extraControls={
           currentMode === 'edit' ? (

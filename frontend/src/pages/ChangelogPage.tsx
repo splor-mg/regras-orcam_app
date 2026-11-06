@@ -23,6 +23,12 @@ import {
 import type { ChangelogEntry, ChangelogGroup } from '../types'
 
 const PAGE_SIZE = 4
+const PENDING_VERSION = 'versão atual'
+const PENDING_LABEL = 'Aguardando release'
+
+function versionLabel(version: string) {
+  return version === PENDING_VERSION ? PENDING_LABEL : version
+}
 
 function entryBlob(entry: ChangelogEntry, version: string) {
   return [
@@ -86,9 +92,10 @@ export function ChangelogPage() {
     return groups.flatMap((group) => {
       if (versionFilter && group.version !== versionFilter) return []
       if (!needle) return [group]
-      const versionHit = group.version.toLowerCase().includes(needle)
+      const label = versionLabel(group.version)
+      const versionHit = label.toLowerCase().includes(needle)
       const entries = group.entries.filter((entry) =>
-        entryBlob(entry, group.version).includes(needle),
+        entryBlob(entry, label).includes(needle),
       )
       if (versionHit && entries.length === 0) return [group]
       if (entries.length === 0) return []
@@ -198,7 +205,7 @@ export function ChangelogPage() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {versionFilter || 'Filtrar versão'}
+            {versionFilter ? versionLabel(versionFilter) : 'Filtrar versão'}
           </button>
           {menuOpen ? (
             <ul className="history-version-menu">
@@ -218,7 +225,7 @@ export function ChangelogPage() {
                     aria-current={versionFilter === group.version ? 'true' : undefined}
                     onClick={() => changeVersion(group.version)}
                   >
-                    {group.version}
+                    {versionLabel(group.version)}
                   </button>
                 </li>
               ))}
@@ -252,7 +259,7 @@ export function ChangelogPage() {
       {visible.map((group: ChangelogGroup) => (
         <section key={group.version} className="changelog-group">
           <h2>
-            {group.version === 'versão atual' ? 'versão atual' : group.version}
+            {versionLabel(group.version)}
           </h2>
           {group.entries.length === 0 ? (
             <p className="page-status">Nenhuma alteração nesta versão.</p>
