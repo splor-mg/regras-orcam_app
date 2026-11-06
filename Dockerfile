@@ -13,7 +13,7 @@ RUN npm run build
 FROM python:3.13-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates nginx \
+    && apt-get install -y --no-install-recommends ca-certificates fonts-liberation nginx \
     && rm -rf /var/lib/apt/lists/*
 
 ENV POETRY_VIRTUALENVS_CREATE=false \
