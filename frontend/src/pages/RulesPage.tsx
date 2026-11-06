@@ -417,7 +417,7 @@ export function RulesPage() {
                         kind="folder"
                         title={`${name}/`}
                         status="active"
-                        surface={hexAlpha(categorias.categoria_cor[name], 0.5)}
+                        surface={hexAlpha(categorias.categoria_cor[name], 0.2)}
                         onClick={() =>
                           patchParams((params) => {
                             params.set('visao', 'pastas')
