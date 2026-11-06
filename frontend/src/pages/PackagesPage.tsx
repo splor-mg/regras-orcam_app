@@ -38,8 +38,7 @@ export function PackagesPage() {
     queryKey: catalogKeys.teams(token),
     queryFn: ({ signal }) => getTeams({ signal, token }),
   })
-  const teamActive =
-    teamsQuery.data?.find((item) => item.nome === teamName)?.ativa === true
+  const teamFromList = teamsQuery.data?.find((item) => item.nome === teamName)
 
   const fetcher = useCallback(
     (signal: AbortSignal, requestToken: string | null) =>
@@ -52,8 +51,10 @@ export function PackagesPage() {
     state.status === 'ready'
       ? state.data.filter((item) => item.ativa === !showInactive)
       : []
-  const team =
+  const teamFromPackage =
     state.status === 'ready' ? state.data[0]?.equipe : undefined
+  const team = teamFromList ?? teamFromPackage
+  const teamActive = team?.ativa === true
 
   function setShowInactive(on: boolean) {
     setSearchParams(on ? { [INACTIVE_PARAM]: '1' } : {}, { replace: true })
@@ -99,7 +100,7 @@ export function PackagesPage() {
     <PageShell>
       <PageHeader
         title={teamName}
-        subtitle={team?.descricao ?? 'Pacotes desta equipe.'}
+        subtitle={team?.descricao || undefined}
         onBack={() => navigate(paths.teams)}
         extraControls={
           <>
