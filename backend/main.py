@@ -75,6 +75,7 @@ from models import (
     MutationResult,
     NomePayload,
     Pacote,
+    PublishVersionPayload,
     Regra,
     RegraJDM,
     SalvarAcessosPayload,
@@ -695,7 +696,9 @@ def get_pending_changes(team_name: str, package_name: str):
 @app.post(
     '/teams/{team_name}/{package_name}/publish', response_model=MutationResult
 )
-def publish_package_version(team_name: str, package_name: str):
+def publish_package_version(
+    team_name: str, package_name: str, payload: PublishVersionPayload
+):
     dados = catalogo()
     _pacote(dados, team_name, package_name)
     outcome = _run_write(
@@ -707,6 +710,7 @@ def publish_package_version(team_name: str, package_name: str):
             team_name,
             package_name,
             _latest(atual, package_name),
+            payload.bump,
         ),
     )
     return MutationResult(version=outcome.new_tag or HEAD_VERSION)

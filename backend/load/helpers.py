@@ -273,8 +273,13 @@ def _version_key(versao: str) -> tuple[int, ...] | None:
     return tuple(int(parte) for parte in partes)
 
 
+def format_version(major: int, minor: int, patch: int) -> str:
+    """Formato canônico: vX.Y.ZZ (patch com dois dígitos)."""
+    return f'v{major}.{minor}.{patch:02d}'
+
+
 def bump_version(latest: str | None, kind: str) -> str:
-    """kind: major | minor | patch. Sem tag, major vira v1.0.0."""
+    """kind: major | minor | patch. Sem tag, major vira v1.0.00."""
     if latest:
         chave = _version_key(latest)
         if chave is None:
@@ -284,11 +289,11 @@ def bump_version(latest: str | None, kind: str) -> str:
     else:
         x, y, z = 0, 0, 0
     if kind == 'major':
-        return f'v{x + 1}.0.0'
+        return format_version(x + 1, 0, 0)
     if kind == 'minor':
-        return f'v{x}.{y + 1}.0'
+        return format_version(x, y + 1, 0)
     if kind == 'patch':
-        return f'v{x}.{y}.{z + 1}'
+        return format_version(x, y, z + 1)
     raise ValueError(f'Tipo de versão inválido: {kind}')
 
 

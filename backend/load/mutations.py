@@ -579,7 +579,7 @@ def create_rule(
         },
         f'Nova regra {team}/{package}/{nome}',
         actor,
-        'major',
+        'minor',
         latest,
     )
 
@@ -902,19 +902,22 @@ def publish_version(
     team: str,
     package: str,
     latest: str | None,
+    bump: Literal['major', 'patch'] = 'patch',
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     assert_package_active(tree, team, package)
+    if bump not in ('major', 'patch'):
+        raise AppError(400, f'Tipo de versão inválido: {bump}')
     changelog_path = package_changelog_path(team, package)
     entries = read_changelog(tree, team, package)
     pending = [item for item in entries if _is_pending_item(item)]
-    if not pending:
+    if not pending and bump != 'major':
         raise AppError(
             409,
-            'Não é possível gerar nova versão: não há alterações '
-            'desde a última versão publicada',
+            'Não há alterações desde a última versão. '
+            'Só é possível marcar uma mudança significativa (major).',
         )
-    version = bump_version(latest, 'patch')
+    version = bump_version(latest, bump)
     stamped = _stamp_pending(entries, version)
     nome, email = _author(actor)
     result = commit_files(

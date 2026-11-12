@@ -1,6 +1,16 @@
 from load import helpers, mutations
 
 
+def test_bump_version_formato_dois_digitos_no_patch():
+    assert helpers.bump_version(None, 'major') == 'v1.0.00'
+    assert helpers.bump_version(None, 'minor') == 'v0.1.00'
+    assert helpers.bump_version(None, 'patch') == 'v0.0.01'
+    assert helpers.bump_version('v0.1.01', 'minor') == 'v0.2.00'
+    assert helpers.bump_version('v0.1.01', 'patch') == 'v0.1.02'
+    assert helpers.bump_version('v0.1.01', 'major') == 'v1.0.00'
+    assert helpers.bump_version('v0.1.0', 'patch') == 'v0.1.01'
+
+
 def _tree(entries: list[dict]) -> list[dict]:
     helpers.remember_blob('blob-changelog', entries)
     return [

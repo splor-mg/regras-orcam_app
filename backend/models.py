@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -53,6 +53,10 @@ class SaveRulePayload(BaseModel):
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
     importante: bool = False
+
+
+class PublishVersionPayload(BaseModel):
+    bump: Literal['major', 'patch'] = 'patch'
 
 
 class NomePayload(BaseModel):
