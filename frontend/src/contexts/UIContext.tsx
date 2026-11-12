@@ -11,12 +11,14 @@ import {
 import { ApiError } from '../api'
 import {
   ConfirmModal,
+  type ConfirmChoice,
   type ConfirmTable,
 } from '../components/ConfirmModal'
 
 export type ConfirmResult = {
   value: string
   checked: boolean
+  choice: string
 }
 
 export type ConfirmOptions = {
@@ -29,6 +31,7 @@ export type ConfirmOptions = {
   promptRequired?: boolean
   promptPlaceholder?: string
   checkboxLabel?: string
+  choices?: ConfirmChoice[]
   table?: ConfirmTable
   action?: (result: ConfirmResult) => Promise<void>
 }
@@ -121,6 +124,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
           promptRequired={dialog.promptRequired}
           promptPlaceholder={dialog.promptPlaceholder}
           checkboxLabel={dialog.checkboxLabel}
+          choices={dialog.choices}
           table={dialog.table}
           busy={busy}
           error={error}

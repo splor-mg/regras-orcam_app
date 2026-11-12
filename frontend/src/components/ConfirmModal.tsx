@@ -7,6 +7,11 @@ export type ConfirmTable = {
   rows: string[][]
 }
 
+export type ConfirmChoice = {
+  id: string
+  label: string
+}
+
 type ConfirmModalProps = {
   title: string
   message: string
@@ -17,10 +22,15 @@ type ConfirmModalProps = {
   promptRequired?: boolean
   promptPlaceholder?: string
   checkboxLabel?: string
+  choices?: ConfirmChoice[]
   table?: ConfirmTable
   busy?: boolean
   error?: string
-  onConfirm: (result: { value: string; checked: boolean }) => void
+  onConfirm: (result: {
+    value: string
+    checked: boolean
+    choice: string
+  }) => void
   onCancel: () => void
 }
 
@@ -34,6 +44,7 @@ export function ConfirmModal({
   promptRequired = false,
   promptPlaceholder,
   checkboxLabel,
+  choices,
   table,
   busy = false,
   error = '',
@@ -42,7 +53,10 @@ export function ConfirmModal({
 }: ConfirmModalProps) {
   const [value, setValue] = useState('')
   const [checked, setChecked] = useState(false)
+  const [choice, setChoice] = useState('')
   const promptOk = !promptRequired || value.trim().length > 0
+  const choiceOk = !choices?.length || choice.length > 0
+  const canConfirm = promptOk && choiceOk
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -123,6 +137,23 @@ export function ConfirmModal({
                 {checkboxLabel}
               </label>
             ) : null}
+            {choices?.length ? (
+              <fieldset className="modal-choices">
+                <legend className="sr-only">Tipo de versão</legend>
+                {choices.map((item) => (
+                  <label key={item.id} className="modal-check">
+                    <input
+                      type="radio"
+                      name="confirm-choice"
+                      value={item.id}
+                      checked={choice === item.id}
+                      onChange={() => setChoice(item.id)}
+                    />
+                    {item.label}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
             {error ? <p className="modal-error">{error}</p> : null}
             <div className="modal-actions">
               <button type="button" className="btn btn-ghost" onClick={onCancel}>
@@ -131,8 +162,10 @@ export function ConfirmModal({
               <button
                 type="button"
                 className={tone === 'danger' ? 'btn btn-danger' : 'btn btn-primary'}
-                disabled={!promptOk}
-                onClick={() => onConfirm({ value: value.trim(), checked })}
+                disabled={!canConfirm}
+                onClick={() =>
+                  onConfirm({ value: value.trim(), checked, choice })
+                }
               >
                 {confirmLabel}
               </button>

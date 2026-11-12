@@ -155,12 +155,13 @@ export function getPendingChanges(
 export function publishPackageVersion(
   teamName: string,
   packageName: string,
+  bump: 'major' | 'patch',
   options?: RequestOptions,
 ) {
   return sendJson<{ version: string }>(
     'POST',
     `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/publish`,
-    { ...options, body: {} },
+    { ...options, body: { bump } },
   )
 }
 

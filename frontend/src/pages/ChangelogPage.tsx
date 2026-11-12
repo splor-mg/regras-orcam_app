@@ -21,6 +21,7 @@ import {
   withInactive,
 } from '../paths'
 import type { ChangelogEntry, ChangelogGroup } from '../types'
+import { bumpVersion } from '../version'
 
 const PAGE_SIZE = 4
 const PENDING_VERSION = 'versão atual'
@@ -132,25 +133,35 @@ export function ChangelogPage() {
       })
       return
     }
+    const latest = pkg?.latest_version || 'v0.0.00'
+    const nextMajor = bumpVersion(latest, 'major')
+    const nextPatch = bumpVersion(latest, 'patch')
+
     if (pending.length === 0) {
-      await confirm({
+      const ok = await confirm({
         title: 'Gerar Nova Versão',
         message:
-          'Não é possível gerar nova versão: não há alterações desde a última versão publicada',
-        confirmLabel: 'Ok',
+          `Não há alterações desde a última versão. Deseja marcar uma mudança significativa (subir versão para ${nextMajor})?`,
+        confirmLabel: 'Subir versão',
+        cancelLabel: 'Cancelar',
+        action: async () => {
+          await publishPackageVersion(teamName, packageName, 'major', {
+            token,
+            user,
+          })
+        },
       })
+      if (!ok) return
+      state.refetch()
+      packages.refetch()
       return
     }
-    const latest = pkg?.latest_version || 'v0.0.0'
-    const [major, minor, patch] = latest
-      .replace(/^v/, '')
-      .split('.')
-      .map((part) => Number(part) || 0)
-    const next = `v${major}.${minor}.${patch + 1}`
+
     const ok = await confirm({
       title: 'Gerar Nova Versão',
-      message: `Deseja confirmar a geração da versão ${next}?`,
-      confirmLabel: 'Gerar versão',
+      message: 'Selecione o tipo de versão para as alterações abaixo:',
+      confirmLabel: 'Subir versão',
+      cancelLabel: 'Cancelar',
       table: {
         columns: ['Data', 'Autor', 'Tipo', 'Alvo', 'Descrição'],
         rows: pending.map((item) => [
@@ -161,8 +172,22 @@ export function ChangelogPage() {
           item.description,
         ]),
       },
-      action: async () => {
-        await publishPackageVersion(teamName, packageName, { token, user })
+      choices: [
+        {
+          id: 'major',
+          label: `breaking change: subir versão para ${nextMajor}`,
+        },
+        {
+          id: 'patch',
+          label: `subir versão para ${nextPatch}`,
+        },
+      ],
+      action: async (result) => {
+        const bump = result.choice === 'major' ? 'major' : 'patch'
+        await publishPackageVersion(teamName, packageName, bump, {
+          token,
+          user,
+        })
       },
     })
     if (!ok) return
