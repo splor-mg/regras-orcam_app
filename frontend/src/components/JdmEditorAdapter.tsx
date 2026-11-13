@@ -1,9 +1,35 @@
-import { DecisionGraph, JdmConfigProvider } from '@gorules/jdm-editor'
+import {
+  DecisionGraph,
+  JdmConfigProvider,
+  nodeSpecification,
+  type NodeSpecification,
+} from '@gorules/jdm-editor'
 import '@gorules/jdm-editor/dist/style.css'
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
 import { EditorErrorBoundary } from './EditorErrorBoundary'
 import { createDecisionNodeSpec } from './decisionNodeSpec'
 import './JdmEditorAdapter.css'
+
+const IO_NODE_LABELS: Record<string, { from: ReadonlySet<string>; to: string }> = {
+  inputNode: { from: new Set(['request', 'Request']), to: 'input' },
+  outputNode: { from: new Set(['response', 'Response']), to: 'output' },
+}
+
+function relabelSpecification(
+  spec: NodeSpecification,
+  displayName: string,
+  name: string,
+) {
+  spec.displayName = displayName
+  const generateNode = spec.generateNode
+  spec.generateNode = (params) => ({
+    ...generateNode(params),
+    name,
+  })
+}
+
+relabelSpecification(nodeSpecification.inputNode, 'Input', 'input')
+relabelSpecification(nodeSpecification.outputNode, 'Output', 'output')
 
 export type JdmEditorHandle = {
   exportJson: () => Record<string, unknown>
@@ -31,11 +57,23 @@ function withNodePositions(
     ...data,
     nodes: nodes.map((node) => {
       if (!node || typeof node !== 'object') return node
-      const item = node as { position?: { x?: unknown; y?: unknown } }
+      const item = node as {
+        type?: unknown
+        name?: unknown
+        position?: { x?: unknown; y?: unknown }
+      }
       const x = finiteCoord(item.position?.x) ?? 0
       const y = finiteCoord(item.position?.y) ?? 0
-      if (item.position?.x === x && item.position?.y === y) return node
-      return { ...item, position: { x, y } }
+      const label =
+        typeof item.type === 'string' ? IO_NODE_LABELS[item.type] : undefined
+      const name =
+        label && typeof item.name === 'string' && label.from.has(item.name)
+          ? label.to
+          : item.name
+      if (item.position?.x === x && item.position?.y === y && item.name === name) {
+        return node
+      }
+      return { ...item, name, position: { x, y } }
     }),
   }
 }
