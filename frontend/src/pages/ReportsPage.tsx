@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
+  ApiError,
   generateReportPdf,
   getPackageVersions,
   getPackages,
@@ -18,6 +19,18 @@ import type { Regra } from '../types'
 const MENSAGEM_SEM_REGRA =
   'Nenhuma regra selecionada. Selecione uma ou mais regras para gerar o pdf'
 const MENSAGEM_EQUIPES = 'Não foi possível carregar as equipes.'
+const MENSAGEM_SERVIDOR =
+  'Não foi possível falar com o servidor para gerar o relatório.'
+
+function explicacaoDoRelatorio(error: unknown) {
+  if (error instanceof ApiError && error.message.trim()) {
+    return error.message
+  }
+  if (error instanceof TypeError) {
+    return MENSAGEM_SERVIDOR
+  }
+  return 'Não foi possível gerar o relatório.'
+}
 
 function RulePicker({
   rules,
@@ -210,9 +223,9 @@ export function ReportsPage() {
       )
       setMessageError(false)
       setMessage('O relatório foi baixado.')
-    } catch {
+    } catch (error) {
       setMessageError(true)
-      setMessage('Não foi possível gerar o relatório.')
+      setMessage(explicacaoDoRelatorio(error))
     } finally {
       setBusy(false)
     }

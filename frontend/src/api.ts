@@ -401,7 +401,8 @@ export async function generateReportPdf(
     unauthorized?.()
   }
   if (!response.ok) {
-    let message = `Falha ao chamar /reports/pdf (${response.status})`
+    let message =
+      'Não foi possível gerar o relatório: o servidor respondeu sem explicar o erro.'
     try {
       const payload = (await response.json()) as { detail?: unknown }
       if (typeof payload.detail === 'string' && payload.detail.trim()) {

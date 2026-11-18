@@ -1,7 +1,9 @@
 # ruff: noqa: PLR2004
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
+from load.helpers import GitHubError
 from reports.documento import (
     BlocoDesvio,
     BlocoExpressao,
@@ -9,6 +11,7 @@ from reports.documento import (
     BlocoTabela,
     montar_regra,
 )
+from reports.erros import detalhe_github, erro_de_leitura, regra_citada
 from reports.pdf import PedidoPdf, gerar_pdf
 from reports.texto import tabelas_da_decisao, traduz_celula
 
@@ -150,6 +153,27 @@ def test_is_ibs_traduz_expressao_e_tabelas():
     assert expressoes[0].repassa is True
     assert expressoes[1].linhas[0][1] == (
         'ibs_principal or ibs_mjm or ibs_da or ibs_mjm_da'
+    )
+
+
+def test_falha_do_github_explica_a_regra_e_o_motivo():
+    regra = SimpleNamespace(nome='is_ibs', sha='abc123')
+    erro = GitHubError(401, 'Falha ao chamar GET /blobs/abc123')
+    assert regra_citada([regra], erro) == 'is_ibs'
+    assert detalhe_github(erro, 'baixar a regra is_ibs') == (
+        'Erro de acesso ao GitHub ao baixar a regra is_ibs: '
+        'não foi possível autenticar.'
+    )
+    assert detalhe_github(GitHubError(504, 'rede'), 'baixar as regras') == (
+        'Erro de acesso ao GitHub ao baixar as regras: a conexão falhou.'
+    )
+    assert (
+        erro_de_leitura(
+            [regra],
+            'A regra {nome} não pôde ser lida.',
+            'Uma das regras não pôde ser lida.',
+        )
+        == 'A regra is_ibs não pôde ser lida.'
     )
 
 

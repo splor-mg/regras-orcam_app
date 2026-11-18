@@ -1,3 +1,5 @@
+import binascii
+import json
 import secrets
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -83,6 +85,7 @@ from models import (
     UpdateCategoriaPayload,
     Usuario,
 )
+from reports.erros import detalhe_github, erro_de_leitura, regra_citada
 from reports.pdf import PedidoPdf, gerar_pdf, nome_arquivo
 
 app = FastAPI()
@@ -1136,14 +1139,49 @@ async def get_report_pdf(
     version: str,
     rule: list[str] = Query(default_factory=list),
 ):
-    alvo = await run_in_threadpool(_alvo_do_pdf, team, package, version, rule)
     try:
-        documentos = await _documentos_pdf(alvo.regras)
+        alvo = await run_in_threadpool(
+            _alvo_do_pdf, team, package, version, rule
+        )
     except GitHubError as exc:
         raise HTTPException(
             status_code=502,
-            detail='Falha ao ler as regras no GitHub.',
+            detail=detalhe_github(exc, 'consultar a versão'),
         ) from exc
+    try:
+        documentos = await _documentos_pdf(alvo.regras)
+    except GitHubError as exc:
+        nome = regra_citada(alvo.regras, exc)
+        acao = f'baixar a regra {nome}' if nome else 'baixar as regras'
+        raise HTTPException(
+            status_code=502,
+            detail=detalhe_github(exc, acao),
+        ) from exc
+    except (json.JSONDecodeError, UnicodeDecodeError, binascii.Error) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=erro_de_leitura(
+                alvo.regras,
+                'A regra {nome} não pôde ser lida: '
+                'o arquivo no GitHub não é um JSON válido.',
+                'Uma das regras não pôde ser lida: '
+                'o arquivo no GitHub não é um JSON válido.',
+            ),
+        ) from exc
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail='Não foi possível recuperar o conteúdo da regra.',
+        ) from exc
+    for nome_regra, jdm in documentos:
+        if not isinstance(jdm, dict):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f'A regra {nome_regra} não está no formato '
+                    'esperado de um grafo.'
+                ),
+            )
     pedido = PedidoPdf(
         equipe=alvo.equipe,
         pacote=alvo.pacote,
@@ -1152,7 +1190,26 @@ async def get_report_pdf(
         regras=documentos,
         capa=alvo.capa,
     )
-    conteudo = await run_in_threadpool(gerar_pdf, pedido)
+    try:
+        conteudo = await run_in_threadpool(gerar_pdf, pedido)
+    except (AttributeError, TypeError, KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=erro_de_leitura(
+                alvo.regras,
+                'A regra {nome} não está no formato esperado de um grafo.',
+                'Uma das regras não está no formato esperado de um grafo.',
+            ),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=erro_de_leitura(
+                alvo.regras,
+                'Não foi possível montar o PDF da regra {nome}.',
+                'Não foi possível montar o PDF destas regras.',
+            ),
+        ) from exc
     nome = nome_arquivo(alvo.pacote, alvo.versao, alvo.nome_regra)
     return Response(
         content=conteudo,
