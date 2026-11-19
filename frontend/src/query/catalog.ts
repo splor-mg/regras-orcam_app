@@ -21,13 +21,13 @@ export const catalogKeys = {
     ['catalog', 'packages', teamName, token] as const,
   versions: (token: string | null, teamName: string, packageName: string) =>
     ['catalog', 'package', teamName, packageName, 'versions', token] as const,
-  categories: (
+  etiquetas: (
     token: string | null,
     teamName: string,
     packageName: string,
     version: string,
   ) =>
-    ['catalog', 'package', teamName, packageName, 'categories', version, token] as const,
+    ['catalog', 'package', teamName, packageName, 'etiquetas', version, token] as const,
   rules: (
     token: string | null,
     teamName: string,

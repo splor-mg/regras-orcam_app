@@ -2,26 +2,26 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ApiError,
-  assignCategory,
-  createCategory,
-  deleteCategory,
-  updateCategory,
+  assignEtiqueta,
+  createEtiqueta,
+  deleteEtiqueta,
+  updateEtiqueta,
 } from '../api'
 import { inkOn, normalizeHex } from '../color'
 import { useUI } from '../contexts/UIContext'
-import type { Categorias, Usuario } from '../types'
+import type { Etiquetas, Usuario } from '../types'
 import { IconPencil, IconTrash } from './icons'
 import { RgbMap } from './RgbMap'
-import './CategoryModal.css'
+import './EtiquetaModal.css'
 import './ConfirmModal.css'
 
 const NAME_PATTERN = /^[\p{L}\p{N}_][\p{L}\p{N} ._-]{0,39}$/u
 
-type CategoryModalProps = {
+type EtiquetaModalProps = {
   teamName: string
   packageName: string
   version: string
-  categorias: Categorias
+  etiquetas: Etiquetas
   ruleName: string
   token: string | null
   user: Usuario | null
@@ -29,20 +29,20 @@ type CategoryModalProps = {
   onChanged: () => void
 }
 
-export function CategoryModal({
+export function EtiquetaModal({
   teamName,
   packageName,
   version,
-  categorias,
+  etiquetas,
   ruleName,
   token,
   user,
   onClose,
   onChanged,
-}: CategoryModalProps) {
+}: EtiquetaModalProps) {
   const { confirm } = useUI()
-  const assigned = categorias.categoria_regra[ruleName] ?? ''
-  const names = Object.keys(categorias.categoria_cor).sort((a, b) =>
+  const assigned = etiquetas.etiqueta_regra[ruleName] ?? ''
+  const names = Object.keys(etiquetas.etiqueta_cor).sort((a, b) =>
     a.localeCompare(b, 'pt'),
   )
   const [panel, setPanel] = useState<'list' | 'create' | 'edit'>('list')
@@ -78,7 +78,7 @@ export function CategoryModal({
       setError(
         caught instanceof ApiError
           ? caught.message
-          : 'Não foi possível gravar a categoria.',
+          : 'Não foi possível gravar a etiqueta.',
       )
     } finally {
       setBusy(false)
@@ -95,7 +95,7 @@ export function CategoryModal({
   function startEdit(name: string) {
     setEditing(name)
     setNome(name)
-    setCor(categorias.categoria_cor[name] ?? '#F54927')
+    setCor(etiquetas.etiqueta_cor[name] ?? '#F54927')
     setError('')
     setPanel('edit')
   }
@@ -105,7 +105,7 @@ export function CategoryModal({
     const nextColor = normalizeHex(cor)
     if (!NAME_PATTERN.test(nextName)) {
       setError(
-        'O nome da categoria só pode conter letras, números, espaço, hífen e sublinhado.',
+        'O nome da etiqueta só pode conter letras, números, espaço, hífen e sublinhado.',
       )
       return
     }
@@ -116,7 +116,7 @@ export function CategoryModal({
     if (panel === 'create') {
       void run(
         () =>
-          createCategory(
+          createEtiqueta(
             teamName,
             packageName,
             version,
@@ -129,7 +129,7 @@ export function CategoryModal({
     }
     void run(
       () =>
-        updateCategory(
+        updateEtiqueta(
           teamName,
           packageName,
           version,
@@ -151,8 +151,8 @@ export function CategoryModal({
           if (!busy) onClose()
         }}
       />
-      <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="category-title">
-        <h2 id="category-title">Categoria de {ruleName}</h2>
+      <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="etiqueta-title">
+        <h2 id="etiqueta-title">Etiqueta de {ruleName}</h2>
         {busy ? (
           <div className="modal-loading" role="status">
             <span className="modal-spinner" aria-hidden="true" />
@@ -161,44 +161,44 @@ export function CategoryModal({
         ) : panel === 'list' ? (
           <>
             <p>
-              Clique em uma categoria para escolhê-la. A escolha só vale depois de
-              Selecionar categoria.
+              Clique em uma etiqueta para escolhê-la. A escolha só vale depois de
+              Selecionar etiqueta.
             </p>
-            <ul className="category-list">
+            <ul className="etiqueta-list">
               {assigned || picked === '' ? (
                 <li>
                   <button
                     type="button"
                     className={
                       highlight === ''
-                        ? 'category-option category-option-current'
-                        : 'category-option'
+                        ? 'etiqueta-option etiqueta-option-current'
+                        : 'etiqueta-option'
                     }
                     aria-pressed={highlight === ''}
                     onClick={() => setPicked('')}
                   >
-                    <span className="category-dot category-dot-empty" />
-                    Sem categoria
+                    <span className="etiqueta-dot etiqueta-dot-empty" />
+                    Sem etiqueta
                   </button>
                 </li>
               ) : null}
               {names.map((name) => {
-                const color = categorias.categoria_cor[name]
+                const color = etiquetas.etiqueta_cor[name]
                 const selected = name === highlight
                 return (
-                  <li key={name} className={selected ? 'category-row category-row-current' : 'category-row'}>
+                  <li key={name} className={selected ? 'etiqueta-row etiqueta-row-current' : 'etiqueta-row'}>
                     <button
                       type="button"
-                      className="category-option"
+                      className="etiqueta-option"
                       aria-pressed={selected}
                       onClick={() => setPicked(name)}
                     >
-                      <span className="category-dot" style={{ background: color }} />
+                      <span className="etiqueta-dot" style={{ background: color }} />
                       {name}
                     </button>
                     <button
                       type="button"
-                      className="category-icon"
+                      className="etiqueta-icon"
                       aria-label={`Editar ${name}`}
                       onClick={() => startEdit(name)}
                     >
@@ -206,20 +206,20 @@ export function CategoryModal({
                     </button>
                     <button
                       type="button"
-                      className="category-icon category-icon-danger"
+                      className="etiqueta-icon etiqueta-icon-danger"
                       aria-label={`Excluir ${name}`}
                       onClick={() => {
                         void (async () => {
                           const ok = await confirm({
-                            title: 'Excluir categoria',
-                            message: `A categoria "${name}" deixa de existir e as regras deixam de usá-la. Deseja continuar?`,
+                            title: 'Excluir etiqueta',
+                            message: `A etiqueta "${name}" deixa de existir e as regras deixam de usá-la. Deseja continuar?`,
                             confirmLabel: 'Excluir',
                             tone: 'danger',
                           })
                           if (!ok) return
                           await run(
                             () =>
-                              deleteCategory(teamName, packageName, version, name, {
+                              deleteEtiqueta(teamName, packageName, version, name, {
                                 token,
                                 user,
                               }),
@@ -235,7 +235,7 @@ export function CategoryModal({
               })}
             </ul>
             {names.length === 0 ? (
-              <p>Nenhuma categoria neste pacote.</p>
+              <p>Nenhuma etiqueta neste pacote.</p>
             ) : null}
             {error ? <p className="modal-error">{error}</p> : null}
             <div className="modal-actions">
@@ -249,29 +249,29 @@ export function CategoryModal({
                   onClick={() =>
                     void run(
                       () =>
-                        assignCategory(
+                        assignEtiqueta(
                           teamName,
                           packageName,
                           version,
-                          { nome: ruleName, categoria: picked ?? '' },
+                          { nome: ruleName, etiqueta: picked ?? '' },
                           { token, user },
                         ),
                       true,
                     )
                   }
                 >
-                  Selecionar categoria
+                  Selecionar etiqueta
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={startCreate}>
-                  Criar nova categoria
+                  Criar nova etiqueta
                 </button>
               )}
             </div>
           </>
         ) : (
           <>
-            <p>{panel === 'create' ? 'A nova categoria fica disponível para atribuir depois.' : `Editando ${editing}`}</p>
+            <p>{panel === 'create' ? 'A nova etiqueta fica disponível para atribuir depois.' : `Editando ${editing}`}</p>
             <label className="field modal-field">
               Nome
               <input
@@ -281,14 +281,14 @@ export function CategoryModal({
               />
             </label>
             <RgbMap value={normalizeHex(cor) ?? cor} onChange={setCor} />
-            {panel === 'edit' && categorias.categoria_cor[editing] ? (
+            {panel === 'edit' && etiquetas.etiqueta_cor[editing] ? (
               <p>
                 Cor atual{' '}
                 <span
-                  className="category-flag"
+                  className="etiqueta-flag"
                   style={{
-                    background: categorias.categoria_cor[editing],
-                    color: inkOn(categorias.categoria_cor[editing]),
+                    background: etiquetas.etiqueta_cor[editing],
+                    color: inkOn(etiquetas.etiqueta_cor[editing]),
                   }}
                 >
                   {editing}
@@ -301,7 +301,7 @@ export function CategoryModal({
                 Voltar
               </button>
               <button type="button" className="btn btn-primary" onClick={submitForm}>
-                {panel === 'create' ? 'Criar categoria' : 'Salvar categoria'}
+                {panel === 'create' ? 'Criar etiqueta' : 'Salvar etiqueta'}
               </button>
             </div>
           </>

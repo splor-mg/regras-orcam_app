@@ -4,13 +4,13 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import {
   activateRule,
   deactivateRule,
-  getCategories,
+  getEtiquetas,
   getInactiveRulesByVersion,
   getPackageVersions,
   getPackages,
   getRulesByVersion,
 } from '../api'
-import { CategoryModal } from '../components/CategoryModal'
+import { EtiquetaModal } from '../components/EtiquetaModal'
 import { ItemCard, ItemCollection } from '../components/ItemCard'
 import { PageHeader, PageShell } from '../components/PageHeader'
 import { StatusSwitch } from '../components/StatusSwitch'
@@ -40,10 +40,10 @@ import {
   type NavFilters,
   type ReturnLocation,
 } from '../paths'
-import type { Categorias, Regra } from '../types'
+import type { Etiquetas, Regra } from '../types'
 
 const VIEW_KEY = 'regras.visao'
-const EMPTY_CATEGORIES: Categorias = { categoria_cor: {}, categoria_regra: {} }
+const EMPTY_ETIQUETAS: Etiquetas = { etiqueta_cor: {}, etiqueta_regra: {} }
 
 type RulesView = 'bandeiras' | 'pastas'
 
@@ -72,10 +72,10 @@ export function RulesPage() {
   const isHead = version === CURRENT_VERSION
   const showInactive = searchParams.get(INACTIVE_PARAM) === '1'
   const view = viewFromParams(searchParams)
-  const openCategory = view === 'pastas' ? (searchParams.get('categoria') ?? '') : ''
+  const openEtiqueta = view === 'pastas' ? (searchParams.get('etiqueta') ?? '') : ''
   const filters = filtersFromState(location.state)
   const queryClient = useQueryClient()
-  const [categoryTarget, setCategoryTarget] = useState<string | undefined>(undefined)
+  const [etiquetaTarget, setEtiquetaTarget] = useState<string | undefined>(undefined)
   const catalogReady = Boolean(teamName && packageName && version)
 
   function patchParams(mutate: (params: URLSearchParams) => void) {
@@ -101,7 +101,7 @@ export function RulesPage() {
       if (next === 'pastas') params.set('visao', 'pastas')
       else {
         params.delete('visao')
-        params.delete('categoria')
+        params.delete('etiqueta')
       }
     })
   }
@@ -121,10 +121,10 @@ export function RulesPage() {
     queryFn: ({ signal }) => getPackages(teamName, { signal, token }),
     enabled: Boolean(teamName),
   })
-  const categoriesQuery = useQuery({
-    queryKey: catalogKeys.categories(token, teamName, packageName, version),
+  const etiquetasQuery = useQuery({
+    queryKey: catalogKeys.etiquetas(token, teamName, packageName, version),
     queryFn: ({ signal }) =>
-      getCategories(teamName, packageName, version, { signal, token }),
+      getEtiquetas(teamName, packageName, version, { signal, token }),
     enabled: catalogReady,
   })
   const activeRulesQuery = useQuery({
@@ -151,47 +151,47 @@ export function RulesPage() {
   const pkg = packagesQuery.data?.find((item) => item.nome === packageName) ?? null
   const errorMessage = rulesQuery.isError ? rulesLoadMessage(rulesQuery.error) : ''
   const allRules = rulesQuery.data ?? []
-  const categorias = categoriesQuery.data ?? EMPTY_CATEGORIES
-  const categoryNames = useMemo(
+  const etiquetas = etiquetasQuery.data ?? EMPTY_ETIQUETAS
+  const etiquetaNames = useMemo(
     () =>
-      Object.keys(categorias.categoria_cor).sort((a, b) =>
+      Object.keys(etiquetas.etiqueta_cor).sort((a, b) =>
         a.localeCompare(b, 'pt'),
       ),
-    [categorias],
+    [etiquetas],
   )
   const emptyPackage =
     status === 'ready' &&
     versionsQuery.isFetched &&
     !versionsQuery.isError &&
-    categoriesQuery.isFetched &&
+    etiquetasQuery.isFetched &&
     !showInactive &&
     versions.length === 0 &&
     allRules.length === 0 &&
-    categoryNames.length === 0
+    etiquetaNames.length === 0
 
   useEffect(() => {
-    if (status !== 'ready' || !openCategory) return
-    if (!categorias.categoria_cor[openCategory]) {
-      patchParams((params) => params.delete('categoria'))
+    if (status !== 'ready' || !openEtiqueta) return
+    if (!etiquetas.etiqueta_cor[openEtiqueta]) {
+      patchParams((params) => params.delete('etiqueta'))
     }
-    // patchParams fecha sobre o searchParams atual; só corrige categoria inválida.
+    // patchParams fecha sobre o searchParams atual; só corrige etiqueta inválida.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categorias, openCategory, status])
+  }, [etiquetas, openEtiqueta, status])
 
   const visibleRules = useMemo(() => {
     const sorted = [...allRules].sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))
-    if (view !== 'pastas' || !openCategory) {
+    if (view !== 'pastas' || !openEtiqueta) {
       if (view === 'pastas') {
-        return sorted.filter((rule) => !categorias.categoria_regra[rule.nome])
+        return sorted.filter((rule) => !etiquetas.etiqueta_regra[rule.nome])
       }
       return sorted
     }
-    return sorted.filter((rule) => categorias.categoria_regra[rule.nome] === openCategory)
-  }, [allRules, categorias, openCategory, view])
+    return sorted.filter((rule) => etiquetas.etiqueta_regra[rule.nome] === openEtiqueta)
+  }, [allRules, etiquetas, openEtiqueta, view])
 
   function goBack() {
-    if (openCategory) {
-      patchParams((params) => params.delete('categoria'))
+    if (openEtiqueta) {
+      patchParams((params) => params.delete('etiqueta'))
       return
     }
     navigate(withInactive(paths.team(teamName), Boolean(filters.packagesInactive)))
@@ -238,20 +238,20 @@ export function RulesPage() {
     await invalidatePackageCatalog(queryClient, teamName, packageName)
   }
 
-  const title = openCategory || packageName
+  const title = openEtiqueta || packageName
   const versionLabel =
     version === CURRENT_VERSION
       ? 'versão atual (aguardando release)'
       : `versão ${version}`
   const canMutate =
     isHead && !showInactive && pkg?.ativa === true && pkg.equipe.ativa
-  const showFolders = view === 'pastas' && !openCategory
+  const showFolders = view === 'pastas' && !openEtiqueta
 
   function ruleActions(rule: Regra) {
-    const category = categorias.categoria_regra[rule.nome]
-    const color = category ? categorias.categoria_cor[category] : ''
+    const etiqueta = etiquetas.etiqueta_regra[rule.nome]
+    const color = etiqueta ? etiquetas.etiqueta_cor[etiqueta] : ''
     return {
-      category,
+      etiqueta,
       color,
       actions: [
         {
@@ -271,10 +271,10 @@ export function RulesPage() {
             go(paths.rule(teamName, packageName, version, rule.nome, 'edit')),
         },
         {
-          label: 'Categoria',
+          label: 'Etiqueta',
           icon: <IconFlag />,
           show: canEdit && canMutate,
-          onClick: () => setCategoryTarget(rule.nome),
+          onClick: () => setEtiquetaTarget(rule.nome),
         },
         {
           label: 'Desativar',
@@ -304,7 +304,7 @@ export function RulesPage() {
           <div className="view-switch" role="group" aria-label="Visualização das regras">
             <button
               type="button"
-              aria-label="Visualizar categorias como bandeiras"
+              aria-label="Visualizar etiquetas como bandeiras"
               aria-pressed={view === 'bandeiras'}
               onClick={() => setView('bandeiras')}
             >
@@ -312,7 +312,7 @@ export function RulesPage() {
             </button>
             <button
               type="button"
-              aria-label="Visualizar categorias como pastas"
+              aria-label="Visualizar etiquetas como pastas"
               aria-pressed={view === 'pastas'}
               onClick={() => setView('pastas')}
             >
@@ -378,17 +378,17 @@ export function RulesPage() {
           </>
         }
       />
-      {openCategory ? (
-        <nav className="folder-trail" aria-label="Caminho da categoria">
+      {openEtiqueta ? (
+        <nav className="folder-trail" aria-label="Caminho da etiqueta">
           <button
             type="button"
-            onClick={() => patchParams((params) => params.delete('categoria'))}
+            onClick={() => patchParams((params) => params.delete('etiqueta'))}
           >
             {packageName}
           </button>
           <span>
             {' / '}
-            <strong>{openCategory}</strong>
+            <strong>{openEtiqueta}</strong>
           </span>
         </nav>
       ) : null}
@@ -409,39 +409,39 @@ export function RulesPage() {
               variant="row"
               emptyMessage={
                 showInactive
-                  ? openCategory
-                    ? 'Nenhuma regra inativa nesta categoria.'
+                  ? openEtiqueta
+                    ? 'Nenhuma regra inativa nesta etiqueta.'
                     : 'Nenhuma regra inativa nesta versão.'
-                  : openCategory
-                    ? 'Nenhuma regra nesta categoria.'
+                  : openEtiqueta
+                    ? 'Nenhuma regra nesta etiqueta.'
                     : 'Nenhuma regra ativa nesta versão.'
               }
             >
               {[
                 ...(showFolders
-                  ? categoryNames.map((name) => (
+                  ? etiquetaNames.map((name) => (
                       <ItemCard
-                        key={`categoria:${name}`}
+                        key={`etiqueta:${name}`}
                         variant="row"
                         kind="folder"
                         title={`${name}/`}
                         status="active"
-                        surface={hexAlpha(categorias.categoria_cor[name], 0.2)}
+                        surface={hexAlpha(etiquetas.etiqueta_cor[name], 0.2)}
                         onClick={() =>
                           patchParams((params) => {
                             params.set('visao', 'pastas')
-                            params.set('categoria', name)
+                            params.set('etiqueta', name)
                           })
                         }
                         actions={[
                           {
-                            label: 'Abrir categoria',
+                            label: 'Abrir etiqueta',
                             icon: <IconFolder />,
                             show: true,
                             onClick: () =>
                               patchParams((params) => {
                                 params.set('visao', 'pastas')
-                                params.set('categoria', name)
+                                params.set('etiqueta', name)
                               }),
                           },
                         ]}
@@ -449,8 +449,8 @@ export function RulesPage() {
                     ))
                   : []),
                 ...visibleRules.map((rule) => {
-                  const { category, color, actions } = ruleActions(rule)
-                  const showFlag = view === 'bandeiras' && category && color
+                  const { etiqueta, color, actions } = ruleActions(rule)
+                  const showFlag = view === 'bandeiras' && etiqueta && color
                   return (
                     <ItemCard
                       key={rule.nome}
@@ -460,10 +460,10 @@ export function RulesPage() {
                       badge={
                         showFlag ? (
                           <span
-                            className="category-flag"
+                            className="etiqueta-flag"
                             style={{ background: color, color: inkOn(color) }}
                           >
-                            {category}
+                            {etiqueta}
                           </span>
                         ) : null
                       }
@@ -482,16 +482,16 @@ export function RulesPage() {
           )}
         </>
       ) : null}
-      {categoryTarget !== undefined ? (
-        <CategoryModal
+      {etiquetaTarget !== undefined ? (
+        <EtiquetaModal
           teamName={teamName}
           packageName={packageName}
           version={version}
-          categorias={categorias}
-          ruleName={categoryTarget}
+          etiquetas={etiquetas}
+          ruleName={etiquetaTarget}
           token={token}
           user={user}
-          onClose={() => setCategoryTarget(undefined)}
+          onClose={() => setEtiquetaTarget(undefined)}
           onChanged={() => void invalidatePackageCatalog(queryClient, teamName, packageName)}
         />
       ) : null}

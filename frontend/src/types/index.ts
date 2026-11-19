@@ -61,9 +61,9 @@ export interface ChangelogGroup {
   entries: ChangelogEntry[]
 }
 
-export interface Categorias {
-  categoria_cor: Record<string, string>
-  categoria_regra: Record<string, string>
+export interface Etiquetas {
+  etiqueta_cor: Record<string, string>
+  etiqueta_regra: Record<string, string>
 }
 
 export type RuleMode = 'view' | 'edit'

@@ -8,7 +8,7 @@ import {
 } from '../api'
 import { PageHeader, PageShell } from '../components/PageHeader'
 import { IconChevron, IconSearch, IconTag } from '../components/icons'
-import '../components/CategoryModal.css'
+import '../components/EtiquetaModal.css'
 import { useAuth } from '../contexts/AuthContext'
 import { useUI } from '../contexts/UIContext'
 import { formatDateBR } from '../dates'

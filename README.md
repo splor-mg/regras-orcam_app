@@ -17,7 +17,7 @@ As regras orçamentárias estão em grafos de decisão (JSON) num repositório G
 * Lista equipes, pacotes e as regras de cada pacote.
 * Abre um editor visual da regra e grava a alteração de volta no repositório.
 * Publica uma versão e permite abrir versões anteriores e o histórico de mudanças.
-* Agrupa regras em categorias e ativa ou desativa regras e pacotes.
+* Agrupa regras em etiquetas e ativa ou desativa regras e pacotes.
 * Exporta um PDF de uma ou mais regras da versão escolhida.
 
 ## Prerequisites

@@ -42,15 +42,15 @@ from load.mutations import (
     activate_package as activate_package_op,
     activate_rule as activate_rule_op,
     activate_team as activate_team_op,
-    assign_category as assign_category_op,
-    create_category as create_category_op,
+    assign_etiqueta as assign_etiqueta_op,
+    create_etiqueta as create_etiqueta_op,
     create_package as create_package_op,
     create_rule as create_rule_op,
     create_team as create_team_op,
     deactivate_package as deactivate_package_op,
     deactivate_rule as deactivate_rule_op,
     deactivate_team as deactivate_team_op,
-    delete_category as delete_category_op,
+    delete_etiqueta as delete_etiqueta_op,
     drop_grouped_changelog,
     grouped_changelog,
     pending_entries,
@@ -58,21 +58,21 @@ from load.mutations import (
     read_package_meta,
     save_acessos as save_acessos_op,
     save_rule as save_rule_op,
-    update_category as update_category_op,
+    update_etiqueta as update_etiqueta_op,
 )
 from models import (
     AcessoLinha,
     AcessosResposta,
     ActivateRulePayload,
-    AssignCategoriaPayload,
-    Categorias,
+    AssignEtiquetaPayload,
+    Etiquetas,
     ChangelogEntry,
     ChangelogGroup,
-    CreateCategoriaPayload,
+    CreateEtiquetaPayload,
     CreatePackagePayload,
     CreateRulePayload,
     CreateTeamPayload,
-    DeleteCategoriaPayload,
+    DeleteEtiquetaPayload,
     Equipe,
     MutationResult,
     NomePayload,
@@ -82,7 +82,7 @@ from models import (
     RegraJDM,
     SalvarAcessosPayload,
     SaveRulePayload,
-    UpdateCategoriaPayload,
+    UpdateEtiquetaPayload,
     Usuario,
 )
 from reports.erros import detalhe_github, erro_de_leitura, regra_citada
@@ -858,43 +858,43 @@ def _meta_da_versao(
         except GitHubError as exc:
             raise HTTPException(
                 status_code=502,
-                detail='Falha ao ler as categorias no GitHub.',
+                detail='Falha ao ler as etiquetas no GitHub.',
             ) from exc
     return read_package_meta(tree, pacote.equipe.nome, pacote.nome)
 
 
 @app.get(
-    '/teams/{team_name}/{package_name}/{version}/categories',
-    response_model=Categorias,
+    '/teams/{team_name}/{package_name}/{version}/etiquetas',
+    response_model=Etiquetas,
 )
-def get_categories(team_name: str, package_name: str, version: str):
+def get_etiquetas(team_name: str, package_name: str, version: str):
     dados = catalogo()
     pacote = _pacote(dados, team_name, package_name)
     meta = _meta_da_versao(dados, pacote, version)
-    cores = meta['categoria_cor']
-    return Categorias(
-        categoria_cor=cores,
-        categoria_regra={
-            regra: categoria
-            for regra, categoria in meta['categoria_regra'].items()
-            if categoria in cores
+    cores = meta['etiqueta_cor']
+    return Etiquetas(
+        etiqueta_cor=cores,
+        etiqueta_regra={
+            regra: etiqueta
+            for regra, etiqueta in meta['etiqueta_regra'].items()
+            if etiqueta in cores
         },
     )
 
 
-@app.post('/teams/{team_name}/{package_name}/{version}/categories')
-def post_category(
+@app.post('/teams/{team_name}/{package_name}/{version}/etiquetas')
+def post_etiqueta(
     team_name: str,
     package_name: str,
     version: str,
-    payload: CreateCategoriaPayload,
+    payload: CreateEtiquetaPayload,
 ):
     _exigir_atual(version)
     _pacote(catalogo(), team_name, package_name)
     _run_write(
         team_name,
         package_name,
-        lambda dados: create_category_op(
+        lambda dados: create_etiqueta_op(
             dados.tree,
             usuario_da_requisicao(),
             team_name,
@@ -906,19 +906,19 @@ def post_category(
     return {'ok': True}
 
 
-@app.put('/teams/{team_name}/{package_name}/{version}/categories')
-def put_category(
+@app.put('/teams/{team_name}/{package_name}/{version}/etiquetas')
+def put_etiqueta(
     team_name: str,
     package_name: str,
     version: str,
-    payload: UpdateCategoriaPayload,
+    payload: UpdateEtiquetaPayload,
 ):
     _exigir_atual(version)
     _pacote(catalogo(), team_name, package_name)
     _run_write(
         team_name,
         package_name,
-        lambda dados: update_category_op(
+        lambda dados: update_etiqueta_op(
             dados.tree,
             usuario_da_requisicao(),
             team_name,
@@ -931,19 +931,19 @@ def put_category(
     return {'ok': True}
 
 
-@app.post('/teams/{team_name}/{package_name}/{version}/categories/delete')
-def post_delete_category(
+@app.post('/teams/{team_name}/{package_name}/{version}/etiquetas/delete')
+def post_delete_etiqueta(
     team_name: str,
     package_name: str,
     version: str,
-    payload: DeleteCategoriaPayload,
+    payload: DeleteEtiquetaPayload,
 ):
     _exigir_atual(version)
     _pacote(catalogo(), team_name, package_name)
     _run_write(
         team_name,
         package_name,
-        lambda dados: delete_category_op(
+        lambda dados: delete_etiqueta_op(
             dados.tree,
             usuario_da_requisicao(),
             team_name,
@@ -954,25 +954,25 @@ def post_delete_category(
     return {'ok': True}
 
 
-@app.post('/teams/{team_name}/{package_name}/{version}/categories/assign')
-def post_assign_category(
+@app.post('/teams/{team_name}/{package_name}/{version}/etiquetas/assign')
+def post_assign_etiqueta(
     team_name: str,
     package_name: str,
     version: str,
-    payload: AssignCategoriaPayload,
+    payload: AssignEtiquetaPayload,
 ):
     _exigir_atual(version)
     _pacote(catalogo(), team_name, package_name)
     _run_write(
         team_name,
         package_name,
-        lambda dados: assign_category_op(
+        lambda dados: assign_etiqueta_op(
             dados.tree,
             usuario_da_requisicao(),
             team_name,
             package_name,
             payload.nome,
-            payload.categoria,
+            payload.etiqueta,
         ),
     )
     return {'ok': True}

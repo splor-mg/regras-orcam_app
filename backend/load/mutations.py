@@ -39,17 +39,17 @@ except Exception:
     _TZ = timezone(timedelta(hours=-3))
 
 PACKAGE_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
-CATEGORY_NAME_RE = re.compile(r'^[\w][\w ._-]{0,39}$', re.UNICODE)
+ETIQUETA_NAME_RE = re.compile(r'^[\w][\w ._-]{0,39}$', re.UNICODE)
 COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 FORBIDDEN_PACKAGE_NAMES = {'_meta', 'changelog'}
 TYPE_NOVA_REGRA = 'Nova Regra'
 TYPE_EXCLUSAO_REGRA = 'Exclusão de Regra'
 TYPE_REGRA_MODIFICADA = 'Regra Modificada'
 TYPE_REATIVACAO_REGRA = 'Reativação de Regra'
-TYPE_CRIACAO_CATEGORIA = 'Criação de Categoria'
-TYPE_ALTERACAO_CATEGORIA = 'Alteração de Categoria'
-TYPE_EXCLUSAO_CATEGORIA = 'Exclusão de Categoria'
-TYPE_ATRIBUICAO_CATEGORIA = 'Atribuição de Categoria'
+TYPE_CRIACAO_ETIQUETA = 'Criação de Etiqueta'
+TYPE_ALTERACAO_ETIQUETA = 'Alteração de Etiqueta'
+TYPE_EXCLUSAO_ETIQUETA = 'Exclusão de Etiqueta'
+TYPE_ATRIBUICAO_ETIQUETA = 'Atribuição de Etiqueta'
 
 
 class AppError(Exception):
@@ -77,7 +77,7 @@ def assert_package_active(
         raise AppError(
             409,
             'O pacote está inativo. Reative-o para alterar regras, '
-            'categorias ou gerar versões.',
+            'etiquetas ou gerar versões.',
         )
 
 
@@ -216,7 +216,7 @@ def read_changelog(tree: list[dict[str, Any]], team: str, package: str) -> list[
 
 
 def _empty_package_meta() -> dict[str, Any]:
-    return {'inativo': [], 'categoria_cor': {}, 'categoria_regra': {}}
+    return {'inativo': [], 'etiqueta_cor': {}, 'etiqueta_regra': {}}
 
 
 def read_package_meta(tree: list[dict[str, Any]], team: str, package: str) -> dict[str, Any]:
@@ -224,8 +224,8 @@ def read_package_meta(tree: list[dict[str, Any]], team: str, package: str) -> di
     if not isinstance(raw, dict):
         raw = {}
     inativos = raw.get('inativo', [])
-    cores = raw.get('categoria_cor', {})
-    atribuicoes = raw.get('categoria_regra', {})
+    cores = raw.get('etiqueta_cor', {})
+    atribuicoes = raw.get('etiqueta_regra', {})
     if not isinstance(inativos, list):
         inativos = []
     if not isinstance(cores, dict):
@@ -234,9 +234,9 @@ def read_package_meta(tree: list[dict[str, Any]], team: str, package: str) -> di
         atribuicoes = {}
     return {
         'inativo': [str(item) for item in inativos],
-        'categoria_cor': {str(nome): str(cor) for nome, cor in cores.items()},
-        'categoria_regra': {
-            str(regra): str(categoria) for regra, categoria in atribuicoes.items()
+        'etiqueta_cor': {str(nome): str(cor) for nome, cor in cores.items()},
+        'etiqueta_regra': {
+            str(regra): str(etiqueta) for regra, etiqueta in atribuicoes.items()
         },
     }
 
@@ -244,19 +244,19 @@ def read_package_meta(tree: list[dict[str, Any]], team: str, package: str) -> di
 def _meta_document(meta: dict[str, Any]) -> dict[str, Any]:
     return {
         'inativo': list(meta['inativo']),
-        'categoria_cor': dict(meta['categoria_cor']),
-        'categoria_regra': dict(meta['categoria_regra']),
+        'etiqueta_cor': dict(meta['etiqueta_cor']),
+        'etiqueta_regra': dict(meta['etiqueta_regra']),
     }
 
 
-def _validar_nome_categoria(
+def _validar_nome_etiqueta(
     nome: str, cores: dict[str, str], ignore: str | None = None
 ) -> str:
     valor = nome.strip()
-    if valor != nome or not CATEGORY_NAME_RE.fullmatch(valor):
+    if valor != nome or not ETIQUETA_NAME_RE.fullmatch(valor):
         raise AppError(
             400,
-            'O nome da categoria só pode conter letras, números, espaço, '
+            'O nome da etiqueta só pode conter letras, números, espaço, '
             'hífen e sublinhado, com até 40 caracteres.',
         )
     alvo = valor.casefold()
@@ -264,7 +264,7 @@ def _validar_nome_categoria(
         if ignore and existente == ignore:
             continue
         if existente.casefold() == alvo:
-            raise AppError(409, f'A categoria {valor} já existe.')
+            raise AppError(409, f'A etiqueta {valor} já existe.')
     return valor
 
 
@@ -282,12 +282,12 @@ def _descricao_alteracao(
     mudou_cor = nova_cor != cor
     if mudou_nome and mudou_cor:
         return (
-            f'Altera categoria {nome}: nome {nome} --> {novo_nome}; '
+            f'Altera etiqueta {nome}: nome {nome} --> {novo_nome}; '
             f'cor {cor} --> {nova_cor}'
         )
     if mudou_cor:
-        return f'Altera cor da categoria {nome}: {cor} --> {nova_cor}'
-    return f'Altera nome da categoria {nome}: {nome} --> {novo_nome}'
+        return f'Altera cor da etiqueta {nome}: {cor} --> {nova_cor}'
+    return f'Altera nome da etiqueta {nome}: {nome} --> {novo_nome}'
 
 
 def read_team_meta(tree: list[dict[str, Any]], team: str) -> dict[str, Any]:
@@ -717,7 +717,7 @@ def _commit_meta(
     )
 
 
-def create_category(
+def create_etiqueta(
     tree: list[dict[str, Any]],
     actor: Usuario,
     team: str,
@@ -727,11 +727,11 @@ def create_category(
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     meta = read_package_meta(tree, team, package)
-    cores: dict[str, str] = dict(meta['categoria_cor'])
-    nome = _validar_nome_categoria(nome, cores)
+    cores: dict[str, str] = dict(meta['etiqueta_cor'])
+    nome = _validar_nome_etiqueta(nome, cores)
     cor = _validar_cor(cor)
     cores[nome] = cor
-    meta['categoria_cor'] = cores
+    meta['etiqueta_cor'] = cores
     return _commit_meta(
         tree,
         actor,
@@ -741,15 +741,15 @@ def create_category(
         {
             'date': _today(),
             'author': actor.nome,
-            'type': TYPE_CRIACAO_CATEGORIA,
+            'type': TYPE_CRIACAO_ETIQUETA,
             'target': nome,
-            'description': f'Cria categoria {nome} - cor {cor}',
+            'description': f'Cria etiqueta {nome} - cor {cor}',
         },
-        f'Cria categoria {nome}',
+        f'Cria etiqueta {nome}',
     )
 
 
-def update_category(
+def update_etiqueta(
     tree: list[dict[str, Any]],
     actor: Usuario,
     team: str,
@@ -760,19 +760,19 @@ def update_category(
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     meta = read_package_meta(tree, team, package)
-    cores: dict[str, str] = dict(meta['categoria_cor'])
+    cores: dict[str, str] = dict(meta['etiqueta_cor'])
     if nome not in cores:
-        raise AppError(404, 'Categoria não encontrada')
+        raise AppError(404, 'Etiqueta não encontrada')
     cor_atual = _validar_cor(str(cores[nome])) if COLOR_RE.fullmatch(str(cores[nome]).strip()) else str(cores[nome])
     destino = nome
     if novo_nome.strip():
-        destino = _validar_nome_categoria(novo_nome, cores, ignore=nome)
+        destino = _validar_nome_etiqueta(novo_nome, cores, ignore=nome)
     nova_cor = _validar_cor(cor) if cor.strip() else cor_atual
     if destino == nome and nova_cor == cor_atual:
-        raise AppError(400, 'Nada para alterar nesta categoria.')
+        raise AppError(400, 'Nada para alterar nesta etiqueta.')
     atribuicoes = {
-        regra: (destino if categoria == nome else categoria)
-        for regra, categoria in meta['categoria_regra'].items()
+        regra: (destino if etiqueta == nome else etiqueta)
+        for regra, etiqueta in meta['etiqueta_regra'].items()
     }
     novas_cores = {}
     for chave, valor in cores.items():
@@ -780,8 +780,8 @@ def update_category(
             novas_cores[destino] = nova_cor
         else:
             novas_cores[chave] = valor
-    meta['categoria_cor'] = novas_cores
-    meta['categoria_regra'] = atribuicoes
+    meta['etiqueta_cor'] = novas_cores
+    meta['etiqueta_regra'] = atribuicoes
     return _commit_meta(
         tree,
         actor,
@@ -791,15 +791,15 @@ def update_category(
         {
             'date': _today(),
             'author': actor.nome,
-            'type': TYPE_ALTERACAO_CATEGORIA,
+            'type': TYPE_ALTERACAO_ETIQUETA,
             'target': destino,
             'description': _descricao_alteracao(nome, destino, cor_atual, nova_cor),
         },
-        f'Altera categoria {nome}',
+        f'Altera etiqueta {nome}',
     )
 
 
-def delete_category(
+def delete_etiqueta(
     tree: list[dict[str, Any]],
     actor: Usuario,
     team: str,
@@ -808,15 +808,15 @@ def delete_category(
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     meta = read_package_meta(tree, team, package)
-    cores: dict[str, str] = dict(meta['categoria_cor'])
+    cores: dict[str, str] = dict(meta['etiqueta_cor'])
     if nome not in cores:
-        raise AppError(404, 'Categoria não encontrada')
+        raise AppError(404, 'Etiqueta não encontrada')
     del cores[nome]
-    meta['categoria_cor'] = cores
-    meta['categoria_regra'] = {
-        regra: categoria
-        for regra, categoria in meta['categoria_regra'].items()
-        if categoria != nome
+    meta['etiqueta_cor'] = cores
+    meta['etiqueta_regra'] = {
+        regra: etiqueta
+        for regra, etiqueta in meta['etiqueta_regra'].items()
+        if etiqueta != nome
     }
     return _commit_meta(
         tree,
@@ -827,21 +827,21 @@ def delete_category(
         {
             'date': _today(),
             'author': actor.nome,
-            'type': TYPE_EXCLUSAO_CATEGORIA,
+            'type': TYPE_EXCLUSAO_ETIQUETA,
             'target': nome,
-            'description': f'Exclui categoria {nome}',
+            'description': f'Exclui etiqueta {nome}',
         },
-        f'Exclui categoria {nome}',
+        f'Exclui etiqueta {nome}',
     )
 
 
-def assign_category(
+def assign_etiqueta(
     tree: list[dict[str, Any]],
     actor: Usuario,
     team: str,
     package: str,
     nome: str,
-    categoria: str,
+    etiqueta: str,
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     if not nome or nome != nome.strip() or '/' in nome:
@@ -849,26 +849,26 @@ def assign_category(
     if tree_item(tree, rule_file_path(team, package, nome)) is None:
         raise AppError(404, 'Regra não encontrada')
     meta = read_package_meta(tree, team, package)
-    cores: dict[str, str] = meta['categoria_cor']
-    atribuicoes: dict[str, str] = dict(meta['categoria_regra'])
+    cores: dict[str, str] = meta['etiqueta_cor']
+    atribuicoes: dict[str, str] = dict(meta['etiqueta_regra'])
     atual = atribuicoes.get(nome, '')
     if atual not in cores:
         atual = ''
-    if categoria.strip():
-        if categoria not in cores:
-            raise AppError(404, 'Categoria não encontrada')
-        if atual == categoria:
-            raise AppError(400, 'A regra já está nesta categoria.')
-        atribuicoes[nome] = categoria
-        description = f'Atribui categoria {categoria} à regra {nome}'
-        message = f'Atribui categoria {categoria} a regra {nome}'
+    if etiqueta.strip():
+        if etiqueta not in cores:
+            raise AppError(404, 'Etiqueta não encontrada')
+        if atual == etiqueta:
+            raise AppError(400, 'A regra já está nesta etiqueta.')
+        atribuicoes[nome] = etiqueta
+        description = f'Atribui etiqueta {etiqueta} à regra {nome}'
+        message = f'Atribui etiqueta {etiqueta} a regra {nome}'
     else:
         if not atual:
-            raise AppError(400, 'A regra não tem categoria.')
+            raise AppError(400, 'A regra não tem etiqueta.')
         atribuicoes.pop(nome, None)
-        description = f'Remove categoria {atual} da regra {nome}'
-        message = f'Remove categoria {atual} da regra {nome}'
-    meta['categoria_regra'] = atribuicoes
+        description = f'Remove etiqueta {atual} da regra {nome}'
+        message = f'Remove etiqueta {atual} da regra {nome}'
+    meta['etiqueta_regra'] = atribuicoes
     return _commit_meta(
         tree,
         actor,
@@ -878,7 +878,7 @@ def assign_category(
         {
             'date': _today(),
             'author': actor.nome,
-            'type': TYPE_ATRIBUICAO_CATEGORIA,
+            'type': TYPE_ATRIBUICAO_ETIQUETA,
             'target': nome,
             'description': description,
         },

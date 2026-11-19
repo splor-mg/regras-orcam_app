@@ -1,7 +1,7 @@
 import type {
   AcessoLinha,
   Acessos,
-  Categorias,
+  Etiquetas,
   ChangelogEntry,
   ChangelogGroup,
   Equipe,
@@ -255,46 +255,46 @@ export function activateRule(
   )
 }
 
-function categoriesPath(teamName: string, packageName: string, version: string) {
-  return `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}/categories`
+function etiquetasPath(teamName: string, packageName: string, version: string) {
+  return `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}/etiquetas`
 }
 
-export function getCategories(
+export function getEtiquetas(
   teamName: string,
   packageName: string,
   version: string,
   options?: RequestOptions,
 ) {
-  return getJson<Categorias>(categoriesPath(teamName, packageName, version), options)
+  return getJson<Etiquetas>(etiquetasPath(teamName, packageName, version), options)
 }
 
-export function createCategory(
+export function createEtiqueta(
   teamName: string,
   packageName: string,
   version: string,
   payload: { nome: string; cor: string },
   options?: RequestOptions,
 ) {
-  return sendJson<void>('POST', categoriesPath(teamName, packageName, version), {
+  return sendJson<void>('POST', etiquetasPath(teamName, packageName, version), {
     ...options,
     body: payload,
   })
 }
 
-export function updateCategory(
+export function updateEtiqueta(
   teamName: string,
   packageName: string,
   version: string,
   payload: { nome: string; novo_nome?: string; cor?: string },
   options?: RequestOptions,
 ) {
-  return sendJson<void>('PUT', categoriesPath(teamName, packageName, version), {
+  return sendJson<void>('PUT', etiquetasPath(teamName, packageName, version), {
     ...options,
     body: payload,
   })
 }
 
-export function deleteCategory(
+export function deleteEtiqueta(
   teamName: string,
   packageName: string,
   version: string,
@@ -303,21 +303,21 @@ export function deleteCategory(
 ) {
   return sendJson<void>(
     'POST',
-    `${categoriesPath(teamName, packageName, version)}/delete`,
+    `${etiquetasPath(teamName, packageName, version)}/delete`,
     { ...options, body: { nome } },
   )
 }
 
-export function assignCategory(
+export function assignEtiqueta(
   teamName: string,
   packageName: string,
   version: string,
-  payload: { nome: string; categoria: string },
+  payload: { nome: string; etiqueta: string },
   options?: RequestOptions,
 ) {
   return sendJson<void>(
     'POST',
-    `${categoriesPath(teamName, packageName, version)}/assign`,
+    `${etiquetasPath(teamName, packageName, version)}/assign`,
     { ...options, body: payload },
   )
 }

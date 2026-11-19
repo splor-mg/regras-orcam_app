@@ -64,29 +64,29 @@ class NomePayload(BaseModel):
     description: str = Field(min_length=1, max_length=500)
 
 
-class CreateCategoriaPayload(BaseModel):
+class CreateEtiquetaPayload(BaseModel):
     nome: str
     cor: str
 
 
-class UpdateCategoriaPayload(BaseModel):
+class UpdateEtiquetaPayload(BaseModel):
     nome: str
     novo_nome: str = ''
     cor: str = ''
 
 
-class DeleteCategoriaPayload(BaseModel):
+class DeleteEtiquetaPayload(BaseModel):
     nome: str
 
 
-class AssignCategoriaPayload(BaseModel):
+class AssignEtiquetaPayload(BaseModel):
     nome: str
-    categoria: str = ''
+    etiqueta: str = ''
 
 
-class Categorias(BaseModel):
-    categoria_cor: dict[str, str]
-    categoria_regra: dict[str, str]
+class Etiquetas(BaseModel):
+    etiqueta_cor: dict[str, str]
+    etiqueta_regra: dict[str, str]
 
 
 class ActivateRulePayload(BaseModel):
