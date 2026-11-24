@@ -1,6 +1,7 @@
 import math
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from fpdf import FPDF
@@ -37,6 +38,7 @@ _CABECALHO = (232, 232, 232)
 _QUALQUER = (132, 132, 132)
 _SETA_COR = (90, 90, 90)
 _FONTE = 'TimesNewRoman'
+ANO_INICIAL = 2002
 _FONTES = (
     (
         Path('/mnt/c/Windows/Fonts/times.ttf'),
@@ -103,12 +105,26 @@ class PedidoPdf:
     descricao: str
     regras: list[tuple[str, dict]]
     capa: bool
+    ano: int | None = None
+
+
+def validar_ano(ano: int | None, atual: int | None = None) -> int | None:
+    if ano is None:
+        return None
+    limite = date.today().year if atual is None else atual
+    if ano < ANO_INICIAL or ano > limite:
+        raise ValueError(f'O ano deve estar entre {ANO_INICIAL} e {limite}.')
+    return ano
 
 
 def _com_maiuscula(texto: str) -> str:
     if not texto:
         return texto
     return texto[:1].upper() + texto[1:]
+
+
+def _contexto(*partes: str | int | None) -> str:
+    return '  ·  '.join(str(parte) for parte in partes if parte is not None)
 
 
 def _texto(pdf: FPDF, altura: float, texto: str, **extras) -> None:
@@ -123,18 +139,22 @@ def _texto(pdf: FPDF, altura: float, texto: str, **extras) -> None:
     )
 
 
-def nome_arquivo(pacote: str, versao: str, regra: str | None) -> str:
+def nome_arquivo(
+    pacote: str, versao: str, regra: str | None, ano: int | None = None
+) -> str:
     partes = [pacote, versao]
     if regra:
         partes.append(regra.replace('/', '-'))
+    if ano is not None:
+        partes.append(str(ano))
     bruto = '-'.join(partes)
     seguro = re.sub(r'[^A-Za-z0-9._-]+', '-', bruto).strip('-')
     return f'{seguro or "relatorio"}.pdf'
 
 
 def gerar_pdf(pedido: PedidoPdf) -> bytes:
-    docs = [montar_regra(jdm, nome) for nome, jdm in pedido.regras]
-    pdf = _RelatorioPDF(pedido.pacote, pedido.versao)
+    docs = [montar_regra(jdm, nome, pedido.ano) for nome, jdm in pedido.regras]
+    pdf = _RelatorioPDF(pedido.pacote, pedido.versao, pedido.ano)
     pdf.fonte = _registrar_fonte(pdf)
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.set_margins(_MARGEM, 18, _MARGEM)
@@ -163,10 +183,11 @@ def _registrar_fonte(pdf: FPDF) -> str:
 
 
 class _RelatorioPDF(FPDF):
-    def __init__(self, pacote: str, versao: str):
+    def __init__(self, pacote: str, versao: str, ano: int | None = None):
         super().__init__()
         self.pacote = pacote
         self.versao = versao
+        self.ano = ano
         self.fonte = 'Times'
         self.trilhos: list[_Trilho] = []
 
@@ -192,7 +213,7 @@ class _RelatorioPDF(FPDF):
         self.cell(
             0,
             6,
-            f'{self.pacote}  ·  {self.versao}  ·  {self.page_no()}',
+            _contexto(self.pacote, self.versao, self.ano, self.page_no()),
             align='C',
         )
 
@@ -223,7 +244,7 @@ def _capa(
     pdf.cell(
         0,
         6,
-        f'{pedido.equipe}  ·  {pedido.versao}',
+        _contexto(pedido.equipe, pedido.versao, pedido.ano),
         new_x='LMARGIN',
         new_y='NEXT',
     )
@@ -262,7 +283,7 @@ def _regra(pdf: _RelatorioPDF, pedido: PedidoPdf, doc: RegraDoc) -> None:
     pdf.cell(
         0,
         5,
-        f'{pedido.equipe}  ·  {pedido.pacote}  ·  {pedido.versao}',
+        _contexto(pedido.equipe, pedido.pacote, pedido.versao, pedido.ano),
         new_x='LMARGIN',
         new_y='NEXT',
     )
@@ -364,7 +385,11 @@ def _tabelas(pdf: _RelatorioPDF, bloco: BlocoTabela) -> None:
         if not tabela.linhas:
             pdf.set_font(pdf.fonte, 'I', 10)
             pdf.set_text_color(*_SECUNDARIO)
-            _texto(pdf, 5, 'Nenhuma linha torna o resultado verdadeiro.')
+            if tabela.ano:
+                aviso = 'Não há regra vigente para esse ano.'
+            else:
+                aviso = 'Nenhuma linha torna o resultado verdadeiro.'
+            _texto(pdf, 5, aviso)
             pdf.set_text_color(*_TEXTO)
         else:
             _grade(pdf, tabela)

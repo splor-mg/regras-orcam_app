@@ -3,8 +3,11 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from load.helpers import GitHubError
 from reports.documento import (
+    BlocoCaminho,
     BlocoDesvio,
     BlocoExpressao,
     BlocoReferencia,
@@ -12,7 +15,7 @@ from reports.documento import (
     montar_regra,
 )
 from reports.erros import detalhe_github, erro_de_leitura, regra_citada
-from reports.pdf import PedidoPdf, gerar_pdf
+from reports.pdf import PedidoPdf, gerar_pdf, nome_arquivo, validar_ano
 from reports.texto import tabelas_da_decisao, traduz_celula
 
 _ASPS = Path(
@@ -28,6 +31,34 @@ _IBS = Path(
 def _tabela(content: dict, ano: str | None):
     tabelas = tabelas_da_decisao(content)
     return next(item for item in tabelas if item.ano == ano)
+
+
+def _tabelas_do(doc):
+    achadas = []
+
+    def andar(blocos):
+        for bloco in blocos:
+            if isinstance(bloco, BlocoTabela):
+                achadas.append(bloco)
+            elif isinstance(bloco, BlocoDesvio):
+                for caminho in bloco.caminhos:
+                    andar(caminho.blocos)
+            elif isinstance(bloco, BlocoCaminho):
+                andar(bloco.blocos)
+
+    andar(doc.blocos)
+    return achadas
+
+
+def _decisao_por_ano(regras: list[dict]):
+    return {
+        'inputs': [
+            {'id': 'ano', 'name': 'ano'},
+            {'id': 'receita_cod', 'name': 'receita_cod'},
+        ],
+        'outputs': [{'id': 'resultado', 'name': 'resultado'}],
+        'rules': regras,
+    }
 
 
 def test_celula_traduz_lista_diferenca_e_prefixo():
@@ -103,7 +134,7 @@ def test_is_asps_desp_separa_caminhos_e_anos():
         for etapa in doc.grafo
     ]
     assert nomes == [
-        [['request']],
+            [['input']],
         [['is_intra_saude_desp']],
         [['asps_desp_switch']],
         [['asps_desp_acao'], ['asps_desp_ei']],
@@ -175,6 +206,151 @@ def test_falha_do_github_explica_a_regra_e_o_motivo():
         )
         == 'A regra is_ibs não pôde ser lida.'
     )
+
+
+def test_sem_coluna_ano_ignora_o_filtro():
+    content = {
+        'inputs': [
+            {'id': 'uo_cod', 'name': 'uo_cod'},
+            {'id': 'modalidade_cod', 'name': 'modalidade_cod'},
+        ],
+        'outputs': [{'id': 'intra_saude', 'name': 'intra_saude'}],
+        'rules': [
+            {
+                'uo_cod': '4291',
+                'modalidade_cod': '91',
+                'intra_saude': 'true',
+            }
+        ],
+    }
+    assert tabelas_da_decisao(content, 2016) == tabelas_da_decisao(content)
+
+
+def test_ano_escolhido_deixa_so_o_container():
+    content = _decisao_por_ano([
+        {'ano': '<=2011', 'receita_cod': '11', 'resultado': 'true'},
+        {
+            'ano': '2012, 2013',
+            'receita_cod': '12',
+            'resultado': 'true',
+        },
+        {'ano': '>=2016', 'receita_cod': '16', 'resultado': 'true'},
+        {'ano': '', 'receita_cod': '', 'resultado': 'false'},
+    ])
+    ate_2011 = tabelas_da_decisao(content, 2008)
+    assert [tabela.ano for tabela in ate_2011] == ['Até 2011']
+    assert ate_2011[0].linhas == [['11']]
+    meio = tabelas_da_decisao(content, 2012)
+    assert [tabela.ano for tabela in meio] == ['2012 ou 2013']
+    assert meio[0].linhas == [['12']]
+    diante = tabelas_da_decisao(content, 2026)
+    assert [tabela.ano for tabela in diante] == ['2016 em diante']
+    assert diante[0].linhas == [['16']]
+
+
+def test_ano_sem_regra_fica_so_com_o_aviso():
+    content = _decisao_por_ano([
+        {'ano': '<=2011', 'receita_cod': '11', 'resultado': 'true'},
+        {'ano': '>=2016', 'receita_cod': '16', 'resultado': 'true'},
+    ])
+    vazio = tabelas_da_decisao(content, 2014)
+    assert len(vazio) == 1
+    assert vazio[0].ano == '2014'
+    assert vazio[0].linhas == []
+
+
+def test_ano_em_branco_vale_para_o_ano_escolhido():
+    content = _decisao_por_ano([
+        {'ano': '', 'receita_cod': '1', 'resultado': 'true'},
+        {'ano': '', 'receita_cod': '', 'resultado': 'false'},
+    ])
+    tabela = tabelas_da_decisao(content, 2016)[0]
+    assert tabela.ano is None
+    assert tabela.linhas == [['1']]
+
+
+def test_ano_ilegivel_sai_quando_um_ano_esta_escolhido():
+    content = _decisao_por_ano([
+        {'ano': '2016', 'receita_cod': '1', 'resultado': 'true'},
+        {'ano': 'legado', 'receita_cod': '2', 'resultado': 'true'},
+    ])
+    escolhido = tabelas_da_decisao(content, 2016)
+    assert [tabela.ano for tabela in escolhido] == ['2016']
+    assert escolhido[0].linhas == [['1']]
+    so_legado = _decisao_por_ano([
+        {'ano': 'legado', 'receita_cod': '2', 'resultado': 'true'}
+    ])
+    vazio = tabelas_da_decisao(so_legado, 2016)
+    assert vazio[0].ano == '2016'
+    assert vazio[0].linhas == []
+
+
+def test_is_asps_desp_filtra_o_container_do_ano():
+    jdm = json.loads(_ASPS.read_text(encoding='utf-8'))
+    cheio = montar_regra(jdm, 'is_asps_desp')
+    filtrado = montar_regra(jdm, 'is_asps_desp', 2016)
+    origem = {
+        bloco.nome: next(
+            tabela for tabela in bloco.tabelas if tabela.ano == '2016'
+        )
+        for bloco in _tabelas_do(cheio)
+    }
+    escolhidas = _tabelas_do(filtrado)
+    assert escolhidas
+    for bloco in escolhidas:
+        assert len(bloco.tabelas) == 1
+        assert bloco.tabelas[0] == origem[bloco.nome]
+    antigo = montar_regra(jdm, 'is_asps_desp', 2004)
+    assert {bloco.tabelas[0].ano for bloco in _tabelas_do(antigo)} == {
+        'Até 2011'
+    }
+
+
+def test_ano_do_relatorio_respeita_o_intervalo():
+    assert validar_ano(None, 2026) is None
+    assert validar_ano(2002, 2026) == 2002
+    assert validar_ano(2026, 2026) == 2026
+    with pytest.raises(ValueError, match='2002 e 2026'):
+        validar_ano(2001, 2026)
+    with pytest.raises(ValueError, match='2002 e 2026'):
+        validar_ano(2027, 2026)
+
+
+def test_nome_do_pdf_inclui_o_ano():
+    assert nome_arquivo('relatorios', 'v0.1.0', None, 2016) == (
+        'relatorios-v0.1.0-2016.pdf'
+    )
+    assert nome_arquivo('relatorios', 'v0.1.0', 'is_ibs', 2016) == (
+        'relatorios-v0.1.0-is_ibs-2016.pdf'
+    )
+
+
+def test_pdf_de_um_ano_continua_valido():
+    jdm = json.loads(_IBS.read_text(encoding='utf-8'))
+    com_regra = gerar_pdf(
+        PedidoPdf(
+            'DCAF',
+            'relatorios',
+            'v0.1.0',
+            '',
+            [('is_ibs', jdm)],
+            False,
+            2026,
+        )
+    )
+    sem_regra = gerar_pdf(
+        PedidoPdf(
+            'DCAF',
+            'relatorios',
+            'v0.1.0',
+            '',
+            [('is_ibs', jdm)],
+            False,
+            2010,
+        )
+    )
+    assert com_regra.startswith(b'%PDF')
+    assert sem_regra.startswith(b'%PDF')
 
 
 def test_pdf_de_uma_regra_e_de_um_pacote():

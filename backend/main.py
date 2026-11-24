@@ -86,7 +86,7 @@ from models import (
     Usuario,
 )
 from reports.erros import detalhe_github, erro_de_leitura, regra_citada
-from reports.pdf import PedidoPdf, gerar_pdf, nome_arquivo
+from reports.pdf import PedidoPdf, gerar_pdf, nome_arquivo, validar_ano
 
 app = FastAPI()
 
@@ -1138,7 +1138,12 @@ async def get_report_pdf(
     package: str,
     version: str,
     rule: list[str] = Query(default_factory=list),
+    year: int | None = None,
 ):
+    try:
+        ano = validar_ano(year)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         alvo = await run_in_threadpool(
             _alvo_do_pdf, team, package, version, rule
@@ -1189,6 +1194,7 @@ async def get_report_pdf(
         descricao=alvo.descricao,
         regras=documentos,
         capa=alvo.capa,
+        ano=ano,
     )
     try:
         conteudo = await run_in_threadpool(gerar_pdf, pedido)
@@ -1210,7 +1216,7 @@ async def get_report_pdf(
                 'Não foi possível montar o PDF destas regras.',
             ),
         ) from exc
-    nome = nome_arquivo(alvo.pacote, alvo.versao, alvo.nome_regra)
+    nome = nome_arquivo(alvo.pacote, alvo.versao, alvo.nome_regra, ano)
     return Response(
         content=conteudo,
         media_type='application/pdf',

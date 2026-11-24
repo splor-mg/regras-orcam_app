@@ -78,13 +78,14 @@ class RegraDoc:
     blocos: list[Bloco]
 
 
-def montar_regra(jdm: dict, nome: str) -> RegraDoc:
-    grafo = _Grafo(jdm)
+def montar_regra(jdm: dict, nome: str, ano: int | None = None) -> RegraDoc:
+    grafo = _Grafo(jdm, ano)
     return RegraDoc(nome=nome, grafo=grafo.etapas(), blocos=grafo.blocos())
 
 
 class _Grafo:
-    def __init__(self, jdm: dict):
+    def __init__(self, jdm: dict, ano: int | None = None):
+        self.ano = ano
         self.nos = {
             no['id']: no for no in jdm.get('nodes') or [] if no.get('id')
         }
@@ -135,7 +136,7 @@ class _Grafo:
                     aresta.get('targetId') for aresta in saidas
                 ])
                 continue
-            bloco = _bloco_de(no)
+            bloco = _bloco_de(no, self.ano)
             if bloco is not None:
                 blocos.append(bloco)
             if len(saidas) != 1:
@@ -301,14 +302,14 @@ def _alvos(no: dict, saidas: list[dict]) -> list[str]:
     ]
 
 
-def _bloco_de(no: dict) -> Bloco | None:
+def _bloco_de(no: dict, ano: int | None = None) -> Bloco | None:
     tipo = no.get('type')
     nome = no.get('name') or no.get('id') or 'nó'
     content = no.get('content') or {}
     if tipo in {'inputNode', 'outputNode'}:
         return None
     if tipo == 'decisionTableNode':
-        return BlocoTabela(nome, tabelas_da_decisao(content))
+        return BlocoTabela(nome, tabelas_da_decisao(content, ano))
     if tipo == 'decisionNode':
         chave = content.get('key') or nome
         return BlocoReferencia(str(chave), nome)

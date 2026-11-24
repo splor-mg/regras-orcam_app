@@ -381,6 +381,7 @@ export async function generateReportPdf(
     packageName: string
     version: string
     ruleNames?: string[]
+    year?: number
   },
   options?: RequestOptions,
 ) {
@@ -391,6 +392,9 @@ export async function generateReportPdf(
   })
   for (const ruleName of params.ruleNames ?? []) {
     query.append('rule', ruleName)
+  }
+  if (params.year != null) {
+    query.set('year', String(params.year))
   }
   const response = await fetch(`${API_BASE}/reports/pdf?${query.toString()}`, {
     method: 'GET',

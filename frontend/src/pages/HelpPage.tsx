@@ -35,7 +35,7 @@ const SECTIONS: HelpSection[] = [
     summary: 'Criar pacotes, publicar uma versão e gerar PDF.',
     paragraphs: [
       'Quem faz parte da equipe, e também o administrador do sistema, pode criar um pacote em "Criar novo pacote". Desativar um pacote tira ele da lista principal e o deixa congelado: as regras e o histórico continuam visíveis, mas não é possível criar ou editar regras, alterar etiquetas, publicar versão ou gerar relatório até reativá-lo. O interruptor de inativos mostra esses pacotes de novo. Se o pacote ainda não tiver regras, a desativação apaga a pasta no repositório.',
-      '"Gerar relatório" produz um PDF de uma ou mais regras do pacote na versão escolhida. O mesmo caminho existe na página de relatórios, acessível a partir desses botões.',
+      '"Gerar relatório" produz um PDF de uma ou mais regras do pacote na versão escolhida. O ano começa em Todos; escolhendo um ano, de 2002 até o ano corrente, o PDF mostra só a regra vigente nele. O mesmo caminho existe na página de relatórios, acessível a partir desses botões.',
       'Em "Visualizar Histórico" dá para pesquisar alterações por data, autor, descrição ou versão. Com permissão de edição na versão atual (aguardando release), "Gerar Nova Versão" publica o que está em andamento e passa a aparecer como uma versão numerada.',
     ],
     links: [],

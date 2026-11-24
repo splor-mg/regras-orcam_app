@@ -21,6 +21,14 @@ const MENSAGEM_SEM_REGRA =
 const MENSAGEM_EQUIPES = 'Não foi possível carregar as equipes.'
 const MENSAGEM_SERVIDOR =
   'Não foi possível falar com o servidor para gerar o relatório.'
+const ANO_INICIAL = 2002
+
+function anosDoFiltro(hoje = new Date()) {
+  const atual = hoje.getFullYear()
+  const anos: number[] = []
+  for (let ano = atual; ano >= ANO_INICIAL; ano -= 1) anos.push(ano)
+  return anos
+}
 
 function explicacaoDoRelatorio(error: unknown) {
   if (error instanceof ApiError && error.message.trim()) {
@@ -129,6 +137,9 @@ export function ReportsPage() {
   const packageName = params.get('package') ?? ''
   const version = params.get('version') ?? ''
   const selectedRules = params.getAll('rule')
+  const anos = anosDoFiltro()
+  const yearParam = params.get('year') ?? ''
+  const year = anos.some((ano) => String(ano) === yearParam) ? yearParam : ''
 
   const update = useCallback(
     (patch: Record<string, string | undefined>) => {
@@ -138,6 +149,18 @@ export function ReportsPage() {
         else next.delete(key)
       }
       next.delete('rule')
+      setParams(next, { replace: true, state: stateRef.current })
+    },
+    [params, setParams],
+  )
+
+  const setYear = useCallback(
+    (valor: string) => {
+      const next = new URLSearchParams(params)
+      if (valor) next.set('year', valor)
+      else next.delete('year')
+      setMessage('')
+      setMessageError(false)
       setParams(next, { replace: true, state: stateRef.current })
     },
     [params, setParams],
@@ -218,6 +241,7 @@ export function ReportsPage() {
           packageName,
           version,
           ruleNames: todas ? undefined : escolhidas,
+          year: year ? Number(year) : undefined,
         },
         { token },
       )
@@ -258,7 +282,7 @@ export function ReportsPage() {
     <PageShell>
       <PageHeader
         title="Relatórios"
-        subtitle="Selecione o pacote, a versão e uma ou mais regras."
+        subtitle="Selecione o pacote, a versão, as regras e, se quiser, o ano."
         onBack={voltar}
       />
 
@@ -351,6 +375,26 @@ export function ReportsPage() {
               onChange={setSelectedRules}
             />
           </div>
+        ) : null}
+
+        {version && !packageInactive ? (
+          <label className="field">
+            Ano
+            <select
+              value={year}
+              onChange={(event) => setYear(event.target.value)}
+            >
+              <option value="">Todos</option>
+              {anos.map((ano) => (
+                <option key={ano} value={String(ano)}>
+                  {ano}
+                </option>
+              ))}
+            </select>
+            <span className="field-hint">
+              Todos mostra cada vigência. Um ano mostra só a regra daquele ano.
+            </span>
+          </label>
         ) : null}
 
         {packageName && version && !packageInactive ? (

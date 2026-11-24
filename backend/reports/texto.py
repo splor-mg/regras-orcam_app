@@ -101,16 +101,19 @@ def traduz_celula(valor: str) -> str:
     return resultado
 
 
-def tabelas_da_decisao(content: dict) -> list[Tabela]:
+def tabelas_da_decisao(content: dict, ano: int | None = None) -> list[Tabela]:
     entradas = _campos(content.get('inputs'))
     saidas = _campos(content.get('outputs'))
     regras = list(content.get('rules') or [])
     regras = _sem_sobra(regras, entradas, saidas)
+    tem_ano = any(chave == 'ano' for chave, _nome in entradas)
     if not regras:
+        if ano is not None and tem_ano:
+            return [Tabela(str(ano), [], [], [])]
         return [Tabela(None, [], [], [])]
-    if not any(chave == 'ano' for chave, _nome in entradas):
+    if not tem_ano:
         return [_montar(None, regras, entradas, saidas)]
-    return _por_ano(regras, entradas, saidas)
+    return _por_ano(regras, entradas, saidas, ano)
 
 
 def _campos(itens: list | None) -> list[tuple[str, str]]:
@@ -151,6 +154,7 @@ def _por_ano(
     regras: list[dict],
     entradas: list[tuple[str, str]],
     saidas: list[tuple[str, str]],
+    ano: int | None = None,
 ) -> list[Tabela]:
     lidas: list[tuple[dict, Intervalo]] = []
     soltas: list[tuple[str, dict]] = []
@@ -161,7 +165,11 @@ def _por_ano(
             soltas.append((bruto, regra))
         else:
             lidas.append((regra, intervalo))
-    tabelas = _fatias(lidas, entradas, saidas)
+    tabelas = _fatias(lidas, entradas, saidas, ano)
+    if ano is not None:
+        if tabelas:
+            return tabelas
+        return [Tabela(str(ano), [], [], [])]
     grupos: dict[str, list[dict]] = {}
     for bruto, regra in soltas:
         grupos.setdefault(bruto, []).append(regra)
@@ -176,6 +184,7 @@ def _fatias(
     lidas: list[tuple[dict, Intervalo]],
     entradas: list[tuple[str, str]],
     saidas: list[tuple[str, str]],
+    ano: int | None = None,
 ) -> list[Tabela]:
     if not lidas:
         return []
@@ -189,10 +198,25 @@ def _fatias(
     pontos = _pontos(lidas, lo, hi)
     tabelas = []
     for ids, marcas in _grupos(pontos):
+        if ano is not None and not _grupo_cobre(marcas, ano, lo, hi):
+            continue
         titulo = _rotulo_fatia(marcas, lo, hi)
         linhas = [lidas[indice][0] for indice in ids]
         tabelas.append(_montar(titulo, linhas, entradas, saidas))
     return tabelas
+
+
+def _grupo_cobre(
+    marcas: list[tuple[int, str]], ano: int, lo: int, hi: int
+) -> bool:
+    for valor, tipo in marcas:
+        if tipo == 'meio' and valor == ano:
+            return True
+        if tipo == 'antes' and ano < lo:
+            return True
+        if tipo == 'depois' and ano > hi:
+            return True
+    return False
 
 
 def _pontos(
@@ -219,6 +243,8 @@ def _grupos(
     marcas: list[tuple[int, str]] = []
     for ano, ids, tipo in pontos:
         if not ids:
+            if atual is not None:
+                grupos.append((atual, marcas))
             atual = None
             marcas = []
             continue
