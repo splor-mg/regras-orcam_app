@@ -9,10 +9,8 @@ import {
   getPackageVersions,
   getPackages,
   getRulesByVersion,
-  renameRule,
 } from '../api'
 import { EtiquetaModal } from '../components/EtiquetaModal'
-import { EditIdentityModal } from '../components/EditIdentityModal'
 import { ItemCard, ItemCollection } from '../components/ItemCard'
 import { PageHeader, PageShell } from '../components/PageHeader'
 import { StatusSwitch } from '../components/StatusSwitch'
@@ -24,7 +22,6 @@ import {
   IconHistory,
   IconPencil,
   IconPlus,
-  IconRename,
   IconReport,
   IconRestore,
   IconTrash,
@@ -47,7 +44,6 @@ import type { Etiquetas, Regra } from '../types'
 
 const VIEW_KEY = 'regras.visao'
 const EMPTY_ETIQUETAS: Etiquetas = { etiqueta_cor: {}, etiqueta_regra: {} }
-const RULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
 type RulesView = 'bandeiras' | 'pastas'
 
@@ -80,7 +76,6 @@ export function RulesPage() {
   const filters = filtersFromState(location.state)
   const queryClient = useQueryClient()
   const [etiquetaTarget, setEtiquetaTarget] = useState<string | undefined>(undefined)
-  const [renaming, setRenaming] = useState<string | null>(null)
   const catalogReady = Boolean(teamId && packageId && version)
 
   function patchParams(mutate: (params: URLSearchParams) => void) {
@@ -274,12 +269,6 @@ export function RulesPage() {
           show: canEdit && canMutate,
           onClick: () =>
             go(paths.rule(teamId, packageId, version, rule.nome, 'edit')),
-        },
-        {
-          label: 'Renomear',
-          icon: <IconRename />,
-          show: canEdit && canMutate && rule.ativa,
-          onClick: () => setRenaming(rule.nome),
         },
         {
           label: 'Etiqueta',
@@ -504,27 +493,6 @@ export function RulesPage() {
           user={user}
           onClose={() => setEtiquetaTarget(undefined)}
           onChanged={() => void invalidatePackageCatalog(queryClient, teamId, packageId)}
-        />
-      ) : null}
-      {renaming && canEdit && canMutate ? (
-        <EditIdentityModal
-          title="Renomear regra"
-          nameLabel="Nome da regra"
-          namePlaceholder="ex: is_asps_rec"
-          namePattern={RULE_NAME}
-          nameError="Informe um nome de regra válido (letras, números, _ ou -)."
-          initialName={renaming}
-          showDescription={false}
-          hint="Publica uma versão patch, atualiza regras que chamam esta e grava no histórico: alteração do nome antigo para o novo."
-          onCancel={() => setRenaming(null)}
-          onSubmit={async (nome) => {
-            await renameRule(teamId, packageId, version, renaming, nome, {
-              token,
-              user,
-            })
-            await invalidatePackageCatalog(queryClient, teamId, packageId)
-            setRenaming(null)
-          }}
         />
       ) : null}
     </PageShell>

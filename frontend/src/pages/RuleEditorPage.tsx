@@ -8,9 +8,12 @@ import {
   getPackages,
   getRuleJdm,
   getRulesByVersion,
+  renameRule,
   saveRuleJdm,
 } from '../api'
+import { EditIdentityModal } from '../components/EditIdentityModal'
 import type { JdmEditorHandle } from '../components/JdmEditorAdapter'
+import { IconRename } from '../components/icons'
 import { PageHeader, PageShell } from '../components/PageHeader'
 import { useAuth } from '../contexts/AuthContext'
 import { useUI } from '../contexts/UIContext'
@@ -82,6 +85,7 @@ export function RuleEditorPage() {
   const [newName, setNewName] = useState('')
   const [packageRuleKeys, setPackageRuleKeys] = useState<string[]>([])
   const [saveMessage, setSaveMessage] = useState('')
+  const [renaming, setRenaming] = useState(false)
 
   useEffect(() => {
     if (isNew) return
@@ -275,6 +279,17 @@ export function RuleEditorPage() {
         title={isNew ? 'Nova regra' : ruleName}
         subtitle={`${pacoteAtual?.nome || 'Pacote'} · ${version === CURRENT_VERSION ? 'versão atual (aguardando release)' : `versão ${version}`}${currentMode === 'view' ? ' · visualização' : ' · edição'}`}
         onBack={() => void handleBack()}
+        titleAction={
+          currentMode === 'edit' && !isNew && status !== 'error' ? (
+            <button
+              type="button"
+              aria-label="Renomear regra"
+              onClick={() => setRenaming(true)}
+            >
+              <IconRename size={16} />
+            </button>
+          ) : null
+        }
         extraControls={
           currentMode === 'edit' ? (
             <button
@@ -326,6 +341,30 @@ export function RuleEditorPage() {
             ruleKeys={packageRuleKeys}
           />
         </Suspense>
+      ) : null}
+      {renaming && currentMode === 'edit' && !isNew ? (
+        <EditIdentityModal
+          title="Renomear regra"
+          nameLabel="Nome da regra"
+          namePlaceholder="ex: is_asps_rec"
+          namePattern={RULE_NAME}
+          nameError="Informe um nome de regra válido (letras, números, _ ou -)."
+          initialName={ruleName}
+          showDescription={false}
+          onCancel={() => setRenaming(false)}
+          onSubmit={async (nome) => {
+            await renameRule(teamName, packageName, version, ruleName, nome, {
+              token,
+              user,
+            })
+            await invalidatePackageCatalog(queryClient, teamName, packageName)
+            setRenaming(false)
+            navigate(paths.rule(teamName, packageName, version, nome, 'edit'), {
+              replace: true,
+              state: filters,
+            })
+          }}
+        />
       ) : null}
     </PageShell>
   )

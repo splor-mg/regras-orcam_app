@@ -140,6 +140,7 @@
   margin: 16px 0 0;
   color: var(--color-danger, #9b1c1c);
   font-size: 14px;
+  white-space: pre-line;
 }
 
 .modal-loading {

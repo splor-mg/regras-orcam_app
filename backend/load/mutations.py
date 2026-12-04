@@ -749,6 +749,12 @@ def deactivate_rule(
     if item is None:
         raise AppError(404, 'Regra não encontrada')
     meta = read_package_meta(tree, team, package)
+    chamadas = _regras_que_chamam(tree, team, package, nome)
+    if chamadas:
+        raise AppError(
+            409,
+            _mensagem_exclusao_bloqueada(nome, chamadas, meta['inativo']),
+        )
     inativos: list[str] = list(meta['inativo'])
     if nome not in inativos:
         inativos.append(nome)
@@ -1238,27 +1244,83 @@ def _json_por_sha(itens: list[dict[str, Any]]) -> dict[str, Any]:
         sha = str(item.get('sha') or '')
         url = str(item.get('url') or '')
         if not sha or not url:
-            raise AppError(502, 'Árvore sem SHA ao renomear a regra.')
+            raise AppError(502, 'Árvore sem SHA ao ler as regras do pacote.')
         urls[sha] = url
     if not urls:
         return {}
     return asyncio.run(baixar_json_blobs(urls))
 
 
-def _trocar_chave_regra(jdm: dict[str, Any], antigo: str, novo: str) -> bool:
+def _conteudos_de_decisao(jdm: dict[str, Any]) -> list[dict[str, Any]]:
     nos = jdm.get('nodes')
     if not isinstance(nos, list):
-        return False
-    mudou = False
+        return []
+    conteudos: list[dict[str, Any]] = []
     for no in nos:
         if not isinstance(no, dict) or no.get('type') != 'decisionNode':
             continue
         conteudo = no.get('content')
-        if not isinstance(conteudo, dict) or conteudo.get('key') != antigo:
+        if isinstance(conteudo, dict):
+            conteudos.append(conteudo)
+    return conteudos
+
+
+def _trocar_chave_regra(jdm: dict[str, Any], antigo: str, novo: str) -> bool:
+    mudou = False
+    for conteudo in _conteudos_de_decisao(jdm):
+        if conteudo.get('key') != antigo:
             continue
         conteudo['key'] = novo
         mudou = True
     return mudou
+
+
+def _nome_no_caminho(path: str) -> str:
+    base = path.rsplit('/', 1)[-1]
+    if base.endswith('.json'):
+        return base[: -len('.json')]
+    return base
+
+
+def _regras_que_chamam(
+    tree: list[dict[str, Any]], team: str, package: str, nome: str
+) -> list[str]:
+    itens = _itens_de_regra(tree, team, package)
+    por_sha = _json_por_sha(itens)
+    chamadas: list[str] = []
+    for item in itens:
+        path = str(item['path'])
+        regra = _nome_no_caminho(path)
+        if regra == nome:
+            continue
+        bruto = por_sha.get(str(item.get('sha') or ''))
+        if not isinstance(bruto, dict):
+            continue
+        if any(
+            conteudo.get('key') == nome
+            for conteudo in _conteudos_de_decisao(bruto)
+        ):
+            chamadas.append(regra)
+    chamadas.sort()
+    return chamadas
+
+
+def _mensagem_exclusao_bloqueada(
+    nome: str, chamadas: list[str], inativas: list[str]
+) -> str:
+    marcas = [
+        f'{regra} (inativa)' if regra in inativas else regra
+        for regra in chamadas
+    ]
+    lista = '\n'.join(f'- {regra}' for regra in marcas)
+    return (
+        f'Não é possível excluir a regra {nome}. Essa regra é '
+        'referenciada por outras regras (via decision nodes) e '
+        'excluí-la pode causar inconsistências.\n'
+        'Para excluir esta regra, altere ou exclua as demais regras '
+        'que a chamam:\n'
+        f'{lista}'
+    )
 
 
 def team_has_packages(tree: list[dict[str, Any]], team: str) -> bool:

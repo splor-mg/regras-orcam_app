@@ -9,6 +9,7 @@ type PageHeaderProps = {
   leftControls?: ReactNode
   extraControls?: ReactNode
   titleAside?: ReactNode
+  titleAction?: ReactNode
   singleLineControls?: boolean
 }
 
@@ -19,6 +20,7 @@ export function PageHeader({
   leftControls,
   extraControls,
   titleAside,
+  titleAction,
   singleLineControls = false,
 }: PageHeaderProps) {
   return (
@@ -53,7 +55,10 @@ export function PageHeader({
       </div>
       <div className="page-header-copy">
         <div className="page-header-title-row">
-          <h1>{title}</h1>
+          <div className="page-header-heading">
+            <h1>{title}</h1>
+            {titleAction}
+          </div>
           {titleAside}
         </div>
         {subtitle ? <p className="page-header-subtitle">{subtitle}</p> : null}

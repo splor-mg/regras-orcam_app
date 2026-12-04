@@ -8,6 +8,7 @@ from load.github_write import BlobRef
 from load.load_rules import load_package_rules
 from load.mutations import (
     AppError,
+    deactivate_rule,
     rename_rule,
     update_package,
     update_team,
@@ -332,6 +333,81 @@ def test_renomear_regra_publica_patch_e_atualiza_decision(
     assert changelog[0]['author'] == 'Bia'
     assert outcome.new_tag == 'v1.0.01'
     assert tags == ['pacote/v1.0.01']
+
+
+def _arvore_do_pacote(
+    *blobs: dict, inativo: list[str] | None = None
+) -> list[dict]:
+    meta = {
+        'inativo': inativo or [],
+        'etiqueta_cor': {},
+        'etiqueta_regra': {},
+    }
+    return [
+        _blob(
+            'rules/_meta.json',
+            'cat',
+            {'DCAF': {'descricao': '', 'status': 'ativo'}},
+        ),
+        _blob(
+            'rules/DCAF/_meta.json',
+            'tm',
+            {'pacote': {'descricao': '', 'status': 'ativo'}},
+        ),
+        _blob('rules/DCAF/pacote/_meta.json', 'pm', meta),
+        _blob('rules/DCAF/pacote/changelog.json', 'cl', []),
+        *blobs,
+        _pasta('rules/DCAF/pacote'),
+    ]
+
+
+def _no_decisao(chave: str) -> dict:
+    return {'nodes': [{'type': 'decisionNode', 'content': {'key': chave}}]}
+
+
+def test_excluir_regra_sem_chamada_grava(monkeypatch: pytest.MonkeyPatch):
+    _reset()
+    calls = _mock_commit(monkeypatch)
+    tree = _arvore_do_pacote(
+        _blob('rules/DCAF/pacote/regra.json', 'rj', {'nodes': []}),
+        _blob(
+            'rules/DCAF/pacote/outra.json',
+            'oj',
+            _no_decisao('diferente'),
+        ),
+    )
+    deactivate_rule(
+        tree, _membro(), 'DCAF', 'pacote', 'regra', 'não vale mais', None
+    )
+    meta = json.loads(calls[0]['files']['rules/DCAF/pacote/_meta.json'])
+    assert meta['inativo'] == ['regra']
+
+
+def test_excluir_regra_bloqueia_quem_chama(monkeypatch: pytest.MonkeyPatch):
+    _reset()
+    calls = _mock_commit(monkeypatch)
+    tree = _arvore_do_pacote(
+        _blob('rules/DCAF/pacote/regra.json', 'rj', _no_decisao('regra')),
+        _blob('rules/DCAF/pacote/beta.json', 'bj', _no_decisao('regra')),
+        _blob('rules/DCAF/pacote/alfa.json', 'aj', _no_decisao('regra')),
+        _blob('rules/DCAF/pacote/livre.json', 'lj', {'nodes': []}),
+        inativo=['beta'],
+    )
+    with pytest.raises(AppError) as erro:
+        deactivate_rule(
+            tree, _membro(), 'DCAF', 'pacote', 'regra', 'motivo', None
+        )
+    assert erro.value.status == 409  # noqa: PLR2004
+    assert calls == []
+    assert erro.value.detail == (
+        'Não é possível excluir a regra regra. Essa regra é '
+        'referenciada por outras regras (via decision nodes) e '
+        'excluí-la pode causar inconsistências.\n'
+        'Para excluir esta regra, altere ou exclua as demais regras '
+        'que a chamam:\n'
+        '- alfa\n'
+        '- beta (inativa)'
+    )
 
 
 def test_regra_inativa_nao_renomeia(monkeypatch: pytest.MonkeyPatch):
