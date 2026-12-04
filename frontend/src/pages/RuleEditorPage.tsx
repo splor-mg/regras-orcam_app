@@ -4,7 +4,6 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import {
   ApiError,
   createRule,
-  getInactiveRulesByVersion,
   getPackages,
   getRuleJdm,
   getRulesByVersion,
@@ -22,7 +21,6 @@ import {
   CURRENT_VERSION,
   filtersFromState,
   paths,
-  withInactive,
 } from '../paths'
 import { catalogKeys, invalidatePackageCatalog } from '../query/catalog'
 import type { RuleMode } from '../types'
@@ -70,7 +68,6 @@ export function RuleEditorPage() {
     jdm: Record<string, unknown> | null
     error: boolean
     message: string
-    ativa: boolean
   } | null>(
     isNew
       ? {
@@ -78,7 +75,6 @@ export function RuleEditorPage() {
           jdm: EMPTY_JDM,
           error: false,
           message: '',
-          ativa: true,
         }
       : null,
   )
@@ -102,7 +98,6 @@ export function RuleEditorPage() {
           jdm: data.jdm,
           error: false,
           message: '',
-          ativa: data.regra.ativa,
         })
       })
       .catch((error: unknown) => {
@@ -115,7 +110,6 @@ export function RuleEditorPage() {
             error instanceof ApiError && error.status === 404
               ? 'Regra não encontrada nesta versão.'
               : 'Não foi possível carregar o JDM da regra.',
-          ativa: true,
         })
       })
 
@@ -124,22 +118,13 @@ export function RuleEditorPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      getRulesByVersion(teamName, packageName, version, {
-        signal: controller.signal,
-        token,
-      }),
-      getInactiveRulesByVersion(teamName, packageName, version, {
-        signal: controller.signal,
-        token,
-      }).catch(() => []),
-    ])
-      .then(([rules, inactive]) => {
-        const all = [...rules, ...inactive]
+    getRulesByVersion(teamName, packageName, version, {
+      signal: controller.signal,
+      token,
+    })
+      .then((rules) => {
         setPackageRuleKeys(
-          [...all.map((rule) => rule.nome)].sort((a, b) =>
-            a.localeCompare(b, 'pt'),
-          ),
+          rules.map((rule) => rule.nome).sort((a, b) => a.localeCompare(b, 'pt')),
         )
       })
       .catch(() => {
@@ -166,9 +151,6 @@ export function RuleEditorPage() {
       : null
   const message = snapshot?.key === requestKey ? snapshot.message : ''
 
-  const ruleIsInactive =
-    !isNew && snapshot?.key === requestKey && snapshot.ativa === false
-
   if (currentMode === 'edit' && packagesQuery.isPending) {
     return (
       <PageShell wide>
@@ -179,7 +161,7 @@ export function RuleEditorPage() {
 
   if (
     currentMode === 'edit' &&
-    (packageFrozen || !canEdit || !isHead || ruleIsInactive)
+    (packageFrozen || !canEdit || !isHead)
   ) {
     return (
       <Navigate
@@ -204,10 +186,7 @@ export function RuleEditorPage() {
       })
       if (!ok) return
     }
-    navigate(
-      withInactive(paths.rules(teamName, packageName, version), Boolean(filters.rulesInactive)),
-      { state: filters },
-    )
+    navigate(paths.rules(teamName, packageName, version), { state: filters })
   }
 
   async function handleSave() {

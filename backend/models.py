@@ -91,10 +91,6 @@ class Etiquetas(BaseModel):
     etiqueta_regra: dict[str, str]
 
 
-class ActivateRulePayload(BaseModel):
-    nome: str
-
-
 class CreateTeamPayload(BaseModel):
     nome: str
     descricao: str = Field(default='', max_length=300)

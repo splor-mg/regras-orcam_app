@@ -8,7 +8,7 @@ from load.github_write import BlobRef
 from load.load_rules import load_package_rules
 from load.mutations import (
     AppError,
-    deactivate_rule,
+    delete_rule,
     rename_rule,
     update_package,
     update_team,
@@ -175,7 +175,7 @@ def test_renomear_pacote_so_altera_o_nome(
             'tm',
             {'pk1': _pacote_meta('relatorios', 'contas')},
         ),
-        _blob('rules/eq1/pk1/_meta.json', 'pm', {'inativo': []}),
+        _blob('rules/eq1/pk1/_meta.json', 'pm', {}),
         _blob('rules/eq1/pk1/regra.json', 'rj', {'nodes': []}),
         _pasta('rules/eq1'),
         _pasta('rules/eq1/pk1'),
@@ -246,7 +246,7 @@ def test_versao_continua_no_id_do_pacote(monkeypatch):
         _blob(
             'rules/eq1/pk1/_meta.json',
             'pm',
-            {'inativo': [], 'etiqueta_cor': {}, 'etiqueta_regra': {}},
+            {'etiqueta_cor': {}, 'etiqueta_regra': {}},
         ),
         _blob('rules/eq1/pk1/atual.json', 'rj', {'nodes': []}),
     ]
@@ -301,7 +301,6 @@ def test_renomear_regra_publica_patch_e_atualiza_decision(
             'rules/DCAF/pacote/_meta.json',
             'pm',
             {
-                'inativo': [],
                 'etiqueta_cor': {'Azul': '#0000FF'},
                 'etiqueta_regra': {'regra': 'Azul'},
             },
@@ -323,6 +322,7 @@ def test_renomear_regra_publica_patch_e_atualiza_decision(
     assert outra['nodes'][0]['content']['key'] == 'regra'
     meta = json.loads(files['rules/DCAF/pacote/_meta.json'])
     assert meta['etiqueta_regra'] == {'nova_regra': 'Azul'}
+    assert 'inativo' not in meta
     changelog = json.loads(files['rules/DCAF/pacote/changelog.json'])
     assert changelog[0]['type'] == 'Alteração de Nome'
     assert changelog[0]['target'] == 'nova_regra'
@@ -335,11 +335,8 @@ def test_renomear_regra_publica_patch_e_atualiza_decision(
     assert tags == ['pacote/v1.0.01']
 
 
-def _arvore_do_pacote(
-    *blobs: dict, inativo: list[str] | None = None
-) -> list[dict]:
+def _arvore_do_pacote(*blobs: dict) -> list[dict]:
     meta = {
-        'inativo': inativo or [],
         'etiqueta_cor': {},
         'etiqueta_regra': {},
     }
@@ -365,22 +362,59 @@ def _no_decisao(chave: str) -> dict:
     return {'nodes': [{'type': 'decisionNode', 'content': {'key': chave}}]}
 
 
-def test_excluir_regra_sem_chamada_grava(monkeypatch: pytest.MonkeyPatch):
+def test_excluir_regra_sem_chamada_apaga_arquivo(
+    monkeypatch: pytest.MonkeyPatch,
+):
     _reset()
     calls = _mock_commit(monkeypatch)
     tree = _arvore_do_pacote(
-        _blob('rules/DCAF/pacote/regra.json', 'rj', {'nodes': []}),
+        _blob('rules/DCAF/pacote/regra.json', 'rj', _no_decisao('regra')),
         _blob(
             'rules/DCAF/pacote/outra.json',
             'oj',
             _no_decisao('diferente'),
         ),
     )
-    deactivate_rule(
+    outcome = delete_rule(
         tree, _membro(), 'DCAF', 'pacote', 'regra', 'não vale mais', None
     )
-    meta = json.loads(calls[0]['files']['rules/DCAF/pacote/_meta.json'])
-    assert meta['inativo'] == ['regra']
+    files = calls[0]['files']
+    assert files['rules/DCAF/pacote/regra.json'] is None
+    assert 'rules/DCAF/pacote/_meta.json' not in files
+    assert calls[0]['message'] == 'Excluir regra DCAF/pacote/regra'
+    changelog = json.loads(files['rules/DCAF/pacote/changelog.json'])
+    assert changelog[0]['type'] == 'Exclusão de Regra'
+    assert changelog[0]['target'] == 'regra'
+    assert changelog[0]['description'] == 'não vale mais'
+    assert outcome.new_tag == 'v0.1.00'
+
+
+def test_excluir_regra_remove_etiqueta(monkeypatch: pytest.MonkeyPatch):
+    _reset()
+    calls = _mock_commit(monkeypatch)
+    tree = _arvore_do_pacote(
+        _blob('rules/DCAF/pacote/regra.json', 'rj', {'nodes': []}),
+    )
+    tree_meta = next(
+        item for item in tree if item['path'] == 'rules/DCAF/pacote/_meta.json'
+    )
+    helpers.remember_blob(
+        'pm',
+        {
+            'etiqueta_cor': {'Azul': '#0000FF'},
+            'etiqueta_regra': {'regra': 'Azul', 'outra': 'Azul'},
+        },
+    )
+    tree_meta['sha'] = 'pm'
+    delete_rule(
+        tree, _membro(), 'DCAF', 'pacote', 'regra', 'saiu', None
+    )
+    files = calls[0]['files']
+    assert files['rules/DCAF/pacote/regra.json'] is None
+    meta = json.loads(files['rules/DCAF/pacote/_meta.json'])
+    assert meta['etiqueta_regra'] == {'outra': 'Azul'}
+    assert meta['etiqueta_cor'] == {'Azul': '#0000FF'}
+    assert 'inativo' not in meta
 
 
 def test_excluir_regra_bloqueia_quem_chama(monkeypatch: pytest.MonkeyPatch):
@@ -391,49 +425,18 @@ def test_excluir_regra_bloqueia_quem_chama(monkeypatch: pytest.MonkeyPatch):
         _blob('rules/DCAF/pacote/beta.json', 'bj', _no_decisao('regra')),
         _blob('rules/DCAF/pacote/alfa.json', 'aj', _no_decisao('regra')),
         _blob('rules/DCAF/pacote/livre.json', 'lj', {'nodes': []}),
-        inativo=['beta'],
     )
     with pytest.raises(AppError) as erro:
-        deactivate_rule(
+        delete_rule(
             tree, _membro(), 'DCAF', 'pacote', 'regra', 'motivo', None
         )
     assert erro.value.status == 409  # noqa: PLR2004
     assert calls == []
     assert erro.value.detail == (
+        'AÇÃO NÃO PERMITIDA: '
         'Não é possível excluir a regra regra. Essa regra é '
         'referenciada por outras regras (via decision nodes) e '
         'excluí-la pode causar inconsistências.\n'
         'Para excluir esta regra, altere ou exclua as demais regras '
-        'que a chamam:\n'
-        '- alfa\n'
-        '- beta (inativa)'
+        'que a chamam: alfa, beta'
     )
-
-
-def test_regra_inativa_nao_renomeia(monkeypatch: pytest.MonkeyPatch):
-    _reset()
-    calls = _mock_commit(monkeypatch)
-    tree = [
-        _blob(
-            'rules/_meta.json',
-            'cat',
-            {'DCAF': {'descricao': '', 'status': 'ativo'}},
-        ),
-        _blob(
-            'rules/DCAF/_meta.json',
-            'tm',
-            {'pacote': {'descricao': '', 'status': 'ativo'}},
-        ),
-        _blob(
-            'rules/DCAF/pacote/_meta.json',
-            'pm',
-            {'inativo': ['regra'], 'etiqueta_cor': {}, 'etiqueta_regra': {}},
-        ),
-        _blob('rules/DCAF/pacote/changelog.json', 'cl', []),
-        _blob('rules/DCAF/pacote/regra.json', 'rj', {'nodes': []}),
-        _pasta('rules/DCAF/pacote'),
-    ]
-    with pytest.raises(AppError) as erro:
-        rename_rule(tree, _membro(), 'DCAF', 'pacote', 'regra', 'nova', None)
-    assert erro.value.status == 409  # noqa: PLR2004
-    assert calls == []

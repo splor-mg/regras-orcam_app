@@ -2,10 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
-  activateRule,
-  deactivateRule,
+  deleteRule,
   getEtiquetas,
-  getInactiveRulesByVersion,
   getPackageVersions,
   getPackages,
   getRulesByVersion,
@@ -13,7 +11,6 @@ import {
 import { EtiquetaModal } from '../components/EtiquetaModal'
 import { ItemCard, ItemCollection } from '../components/ItemCard'
 import { PageHeader, PageShell } from '../components/PageHeader'
-import { StatusSwitch } from '../components/StatusSwitch'
 import { VersionSelect } from '../components/VersionSelect'
 import {
   IconEye,
@@ -23,7 +20,6 @@ import {
   IconPencil,
   IconPlus,
   IconReport,
-  IconRestore,
   IconTrash,
 } from '../components/icons'
 import { hexAlpha, inkOn } from '../color'
@@ -33,7 +29,6 @@ import { usePermissions } from '../hooks/usePermissions'
 import { catalogKeys, invalidatePackageCatalog, rulesLoadMessage } from '../query/catalog'
 import {
   CURRENT_VERSION,
-  INACTIVE_PARAM,
   filtersFromState,
   paths,
   withInactive,
@@ -70,7 +65,6 @@ export function RulesPage() {
   const { confirm } = useUI()
   const { canEdit, canDelete, canCreate } = usePermissions(teamId)
   const isHead = version === CURRENT_VERSION
-  const showInactive = searchParams.get(INACTIVE_PARAM) === '1'
   const view = viewFromParams(searchParams)
   const openEtiqueta = view === 'pastas' ? (searchParams.get('etiqueta') ?? '') : ''
   const filters = filtersFromState(location.state)
@@ -82,13 +76,6 @@ export function RulesPage() {
     const next = new URLSearchParams(searchParams)
     mutate(next)
     setSearchParams(next, { replace: true })
-  }
-
-  function setShowInactive(on: boolean) {
-    patchParams((params) => {
-      if (on) params.set(INACTIVE_PARAM, '1')
-      else params.delete(INACTIVE_PARAM)
-    })
   }
 
   function setView(next: RulesView) {
@@ -127,20 +114,12 @@ export function RulesPage() {
       getEtiquetas(teamId, packageId, version, { signal, token }),
     enabled: catalogReady,
   })
-  const activeRulesQuery = useQuery({
+  const rulesQuery = useQuery({
     queryKey: catalogKeys.rules(token, teamId, packageId, version, 'active'),
     queryFn: ({ signal }) =>
       getRulesByVersion(teamId, packageId, version, { signal, token }),
-    enabled: catalogReady && !showInactive,
+    enabled: catalogReady,
   })
-  const inactiveRulesQuery = useQuery({
-    queryKey: catalogKeys.rules(token, teamId, packageId, version, 'inactive'),
-    queryFn: ({ signal }) =>
-      getInactiveRulesByVersion(teamId, packageId, version, { signal, token }),
-    enabled: catalogReady && showInactive,
-  })
-
-  const rulesQuery = showInactive ? inactiveRulesQuery : activeRulesQuery
   const status = rulesQuery.isError
     ? 'error'
     : rulesQuery.isLoading
@@ -164,7 +143,6 @@ export function RulesPage() {
     versionsQuery.isFetched &&
     !versionsQuery.isError &&
     etiquetasQuery.isFetched &&
-    !showInactive &&
     versions.length === 0 &&
     allRules.length === 0 &&
     etiquetaNames.length === 0
@@ -197,26 +175,9 @@ export function RulesPage() {
     navigate(withInactive(paths.team(teamId), Boolean(filters.packagesInactive)))
   }
 
-  async function handleActivate(ruleName: string) {
-    const ok = await confirm({
-      title: 'Reativar regra',
-      message: `A regra "${ruleName}" voltará a aparecer como ativa. Deseja continuar?`,
-      confirmLabel: 'Reativar',
-      action: async () => {
-        await activateRule(teamId, packageId, version, ruleName, {
-          token,
-          user,
-        })
-      },
-    })
-    if (!ok) return
-    setShowInactive(false)
-    await invalidatePackageCatalog(queryClient, teamId, packageId)
-  }
-
   async function handleDelete(ruleName: string) {
     const result = await confirm({
-      title: 'Desativar regra',
+      title: 'Excluir regra',
       message: 'Descreva em poucas palavras o motivo de exclusão da regra',
       confirmLabel: 'Confirmar exclusão',
       tone: 'danger',
@@ -224,7 +185,7 @@ export function RulesPage() {
       promptRequired: true,
       promptPlaceholder: 'Por que esta regra deixa de valer?',
       action: async (prompt) => {
-        await deactivateRule(
+        await deleteRule(
           teamId,
           packageId,
           version,
@@ -234,7 +195,6 @@ export function RulesPage() {
       },
     })
     if (!result) return
-    setShowInactive(false)
     await invalidatePackageCatalog(queryClient, teamId, packageId)
   }
 
@@ -243,8 +203,7 @@ export function RulesPage() {
     version === CURRENT_VERSION
       ? 'versão atual (aguardando release)'
       : `versão ${version}`
-  const canMutate =
-    isHead && !showInactive && pkg?.ativa === true && pkg.equipe.ativa
+  const canMutate = isHead && pkg?.ativa === true && pkg.equipe.ativa
   const showFolders = view === 'pastas' && !openEtiqueta
 
   function ruleActions(rule: Regra) {
@@ -259,9 +218,7 @@ export function RulesPage() {
           icon: <IconEye />,
           show: true,
           onClick: () =>
-            go(paths.rule(teamId, packageId, version, rule.nome, 'view'), {
-              rulesInactive: showInactive,
-            }),
+            go(paths.rule(teamId, packageId, version, rule.nome, 'view')),
         },
         {
           label: 'Editar',
@@ -277,17 +234,11 @@ export function RulesPage() {
           onClick: () => setEtiquetaTarget(rule.nome),
         },
         {
-          label: 'Desativar',
+          label: 'Excluir',
           icon: <IconTrash />,
           show: canDelete && canMutate,
           tone: 'danger' as const,
           onClick: () => void handleDelete(rule.nome),
-        },
-        {
-          label: 'Reativar',
-          icon: <IconRestore />,
-          show: canEdit && isHead && showInactive && pkg?.ativa === true,
-          onClick: () => void handleActivate(rule.nome),
         },
       ],
     }
@@ -330,7 +281,6 @@ export function RulesPage() {
         }
         extraControls={
           <>
-            <StatusSwitch checked={showInactive} onChange={setShowInactive} />
             {canCreate && canMutate ? (
               <button
                 type="button"
@@ -346,9 +296,7 @@ export function RulesPage() {
                 type="button"
                 className="btn btn-secondary"
                 onClick={() =>
-                  go(paths.history(teamId, packageId, version), {
-                    rulesInactive: showInactive,
-                  })
+                  go(paths.history(teamId, packageId, version))
                 }
               >
                 <IconHistory size={16} />
@@ -408,13 +356,9 @@ export function RulesPage() {
             <ItemCollection
               variant="row"
               emptyMessage={
-                showInactive
-                  ? openEtiqueta
-                    ? 'Nenhuma regra inativa nesta etiqueta.'
-                    : 'Nenhuma regra inativa nesta versão.'
-                  : openEtiqueta
-                    ? 'Nenhuma regra nesta etiqueta.'
-                    : 'Nenhuma regra ativa nesta versão.'
+                openEtiqueta
+                  ? 'Nenhuma regra nesta etiqueta.'
+                  : 'Nenhuma regra nesta versão.'
               }
             >
               {[
@@ -456,7 +400,7 @@ export function RulesPage() {
                       key={rule.nome}
                       variant="row"
                       title={rule.nome}
-                      status={rule.ativa ? 'active' : 'inactive'}
+                      status="active"
                       badge={
                         showFlag ? (
                           <span
@@ -468,10 +412,7 @@ export function RulesPage() {
                         ) : null
                       }
                       onClick={() =>
-                        go(
-                          paths.rule(teamId, packageId, version, rule.nome, 'view'),
-                          { rulesInactive: showInactive },
-                        )
+                        go(paths.rule(teamId, packageId, version, rule.nome, 'view'))
                       }
                       actions={actions}
                     />

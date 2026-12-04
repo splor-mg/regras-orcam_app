@@ -7,7 +7,7 @@ Catálogo web para consultar, editar e publicar regras orçamentárias guardadas
 As regras orçamentárias estão em grafos de decisão (JSON) num repositório Git. Alterá-las à mão exige abrir arquivo por arquivo, alinhar versões e montar um relatório legível a partir do grafo.
 
 * Reúne, num só lugar, equipes, pacotes e regras, no lugar de navegar a árvore do repositório.
-* Quem escreve e quem consulta as regras usa a interface para criar, revisar, desativar e publicar.
+* Quem escreve e quem consulta as regras usa a interface para criar, revisar, excluir e publicar.
 * Registra o que mudou, guarda versões publicadas e gera um PDF do pacote ou das regras escolhidas.
 
 > Este projeto lê e grava as regras orçamentárias num repositório GitHub e oferece editor visual, histórico de versões e exportação em PDF, para que as equipes não editem o JSON à mão.
@@ -17,7 +17,7 @@ As regras orçamentárias estão em grafos de decisão (JSON) num repositório G
 * Lista equipes, pacotes e as regras de cada pacote.
 * Abre um editor visual da regra e grava a alteração de volta no repositório.
 * Publica uma versão e permite abrir versões anteriores e o histórico de mudanças.
-* Agrupa regras em etiquetas e ativa ou desativa regras e pacotes.
+* Agrupa regras em etiquetas, exclui regras e ativa ou desativa pacotes.
 * Exporta um PDF de uma ou mais regras da versão escolhida.
 
 ## Prerequisites

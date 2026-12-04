@@ -24,7 +24,7 @@ const SECTIONS: HelpSection[] = [
     summary: 'Equipes, pacotes, regras e o menu lateral.',
     paragraphs: [
       'O catálogo organiza o conteúdo em três níveis: equipe, pacote e regra. Na página inicial, escolha uma equipe para ver os pacotes dela. Dentro de um pacote, a lista mostra as regras da versão selecionada.',
-      'A versão atual (aguardando release) reúne o trabalho em andamento. As demais versões são publicações anteriores e servem para consulta: nelas não é possível criar, editar ou desativar regras.',
+      'A versão atual (aguardando release) reúne o trabalho em andamento. As demais versões são publicações anteriores e servem para consulta: nelas não é possível criar, editar ou excluir regras.',
       'O ícone de menu, à esquerda do título na barra superior, abre e fecha o painel lateral. A seta ao lado de uma equipe mostra os pacotes ativos; a seta do pacote mostra as regras da versão atual (aguardando release). Se não houver nada para listar, aparece "Equipe vazia" ou "Pacote vazio".',
     ],
     links: [],
@@ -45,9 +45,8 @@ const SECTIONS: HelpSection[] = [
     title: 'Regras e etiquetas',
     summary: 'Incluir, organizar e consultar as regras de um pacote.',
     paragraphs: [
-      'Na versão atual (aguardando release) de um pacote ativo, "Nova regra" abre o editor. Cada regra pode ser visualizada, editada, etiquetada, desativada ou reativada, de acordo com a permissão da sua conta. Essas ações ficam no cartão da regra. Em um pacote inativo, a lista serve só para consulta.',
+      'Na versão atual (aguardando release) de um pacote ativo, "Nova regra" abre o editor. Cada regra pode ser visualizada, editada, etiquetada ou excluída, de acordo com a permissão da sua conta. Essas ações ficam no cartão da regra. Excluir apaga o arquivo da regra no repositório. Se outra regra do pacote ainda aponta para ela num decision node, a exclusão é recusada até que essa referência seja alterada ou removida. Em um pacote inativo, a lista serve só para consulta.',
       'As etiquetas aparecem de duas formas, alternadas pelos ícones ao lado do título: bandeiras coloridas junto do nome, ou pastas. A escolha fica gravada neste navegador. Dentro de uma pasta, o caminho no topo volta para a lista de etiquetas do pacote.',
-      'O interruptor de inativos, na mesma barra, troca a lista entre regras ativas e desativadas. Uma regra desativada continua no histórico e pode ser reativada na versão atual (aguardando release).',
     ],
     links: [],
   },

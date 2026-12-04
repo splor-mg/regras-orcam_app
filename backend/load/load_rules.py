@@ -7,7 +7,6 @@ from load.helpers import (
     pasta_no_commit,
     tag_da_versao,
     tree_at,
-    tree_item,
 )
 from load.load_tree import _owner_repo
 from models import Pacote, Regra
@@ -42,7 +41,6 @@ def _rules_from_tree(
     por_chave = {
         (pacote.equipe.id, pacote.id): pacote for pacote in pacotes
     }
-    inativos: dict[str, set[str]] = {}
     regras: list[Regra] = []
     for item in tree:
         if item['type'] != 'blob':
@@ -56,19 +54,11 @@ def _rules_from_tree(
         pacote = por_chave.get((equipe_id, package_id))
         if pacote is None:
             continue
-        meta_path = f'rules/{equipe_id}/{package_id}/_meta.json'
-        if meta_path not in inativos:
-            meta_item = tree_item(tree, meta_path)
-            if meta_item is None:
-                inativos[meta_path] = set()
-            else:
-                dados = blob_json(meta_item['url'])
-                inativos[meta_path] = set(dados.get('inativo', []))
         regras.append(
             Regra(
                 nome=nome,
                 pacote=pacote,
-                ativa=nome not in inativos[meta_path],
+                ativa=True,
                 sha=item['sha'],
             )
         )
@@ -78,7 +68,7 @@ def _rules_from_tree(
 def load_rules(
     tree: list[dict[str, Any]], pacotes: list[Pacote]
 ) -> list[Regra]:
-    """Cria todas as regras da versão mais recente, ativas e inativas."""
+    """Cria todas as regras da versão mais recente."""
     return _rules_from_tree(tree, pacotes)
 
 
@@ -86,12 +76,6 @@ def _rules_na_pasta(
     historico: list[dict[str, Any]], pacote: Pacote, pasta: str
 ) -> list[Regra]:
     """Regras de uma pasta histórica, presas ao pacote com o nome atual."""
-    meta_item = tree_item(historico, f'{pasta}/_meta.json')
-    inativos: set[str] = set()
-    if meta_item is not None:
-        dados = blob_json(meta_item['url'])
-        if isinstance(dados, dict):
-            inativos = {str(item) for item in dados.get('inativo', [])}
     prefixo = pasta + '/'
     regras: list[Regra] = []
     for item in historico:
@@ -107,7 +91,7 @@ def _rules_na_pasta(
             Regra(
                 nome=nome,
                 pacote=pacote,
-                ativa=nome not in inativos,
+                ativa=True,
                 sha=item['sha'],
             )
         )

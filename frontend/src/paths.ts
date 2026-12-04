@@ -15,7 +15,6 @@ export const INACTIVE_PARAM = 'inativos'
 
 export type NavFilters = {
   packagesInactive?: boolean
-  rulesInactive?: boolean
 }
 
 export function withInactive(path: string, inactive: boolean) {
@@ -29,7 +28,6 @@ export function filtersFromState(state: unknown): NavFilters {
   const value = state as NavFilters
   return {
     packagesInactive: Boolean(value.packagesInactive),
-    rulesInactive: Boolean(value.rulesInactive),
   }
 }
 

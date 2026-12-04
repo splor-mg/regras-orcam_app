@@ -18,7 +18,6 @@ import {
   CURRENT_VERSION,
   filtersFromState,
   paths,
-  withInactive,
 } from '../paths'
 import type { ChangelogEntry, ChangelogGroup } from '../types'
 import { bumpVersion } from '../version'
@@ -204,13 +203,7 @@ export function ChangelogPage() {
         title="Histórico de versões"
         subtitle={pkg?.nome || 'Pacote'}
         onBack={() =>
-          navigate(
-            withInactive(
-              paths.rules(teamName, packageName, version),
-              Boolean(filters.rulesInactive),
-            ),
-            { state: filters },
-          )
+          navigate(paths.rules(teamName, packageName, version), { state: filters })
         }
         extraControls={
           canPublish ? (

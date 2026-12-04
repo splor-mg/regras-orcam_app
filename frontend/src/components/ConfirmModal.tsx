@@ -12,6 +12,20 @@ export type ConfirmChoice = {
   label: string
 }
 
+const AVISO_BLOQUEIO = 'AÇÃO NÃO PERMITIDA:'
+
+function ModalError({ text }: { text: string }) {
+  if (!text.startsWith(AVISO_BLOQUEIO)) {
+    return <p className="modal-error">{text}</p>
+  }
+  return (
+    <p className="modal-error">
+      <strong>{AVISO_BLOQUEIO}</strong>
+      {text.slice(AVISO_BLOQUEIO.length)}
+    </p>
+  )
+}
+
 type ConfirmModalProps = {
   title: string
   message: string
@@ -154,7 +168,7 @@ export function ConfirmModal({
                 ))}
               </fieldset>
             ) : null}
-            {error ? <p className="modal-error">{error}</p> : null}
+            {error ? <ModalError text={error} /> : null}
             <div className="modal-actions">
               <button type="button" className="btn btn-ghost" onClick={onCancel}>
                 {cancelLabel}

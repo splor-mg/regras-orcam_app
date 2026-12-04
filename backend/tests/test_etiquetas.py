@@ -25,7 +25,6 @@ def test_meta_sem_etiquetas_ganha_dicionarios_vazios():
         _meta_tree({'inativo': ['regra_teste']}), 'equipe', 'pacote'
     )
     assert meta == {
-        'inativo': ['regra_teste'],
         'etiqueta_cor': {},
         'etiqueta_regra': {},
     }
@@ -36,7 +35,6 @@ def test_meta_preserva_etiquetas():
     meta = mutations.read_package_meta(
         _meta_tree(
             {
-                'inativo': [],
                 'etiqueta_cor': {'receita': '#F54927', 'despesa': '#F54925'},
                 'etiqueta_regra': {'is_asps_desp': 'despesa'},
             }

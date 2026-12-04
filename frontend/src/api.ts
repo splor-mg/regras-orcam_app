@@ -190,18 +190,6 @@ export function getRulesByVersion(
   )
 }
 
-export function getInactiveRulesByVersion(
-  teamName: string,
-  packageName: string,
-  version: string,
-  options?: RequestOptions,
-) {
-  return getJson<Regra[]>(
-    `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}/status/inactive`,
-    options,
-  )
-}
-
 export function getRuleJdm(
   teamName: string,
   packageName: string,
@@ -240,7 +228,7 @@ export function activatePackage(
   )
 }
 
-export function deactivateRule(
+export function deleteRule(
   teamName: string,
   packageName: string,
   version: string,
@@ -249,22 +237,8 @@ export function deactivateRule(
 ) {
   return sendJson<{ version: string }>(
     'POST',
-    `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}/rule/deactivate`,
+    `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}/rule/delete`,
     { ...options, body: payload },
-  )
-}
-
-export function activateRule(
-  teamName: string,
-  packageName: string,
-  version: string,
-  ruleName: string,
-  options?: RequestOptions,
-) {
-  return sendJson<void>(
-    'POST',
-    `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}/rule/activate`,
-    { ...options, body: { nome: ruleName } },
   )
 }
 

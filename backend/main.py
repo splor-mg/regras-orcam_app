@@ -42,7 +42,6 @@ from load.mutations import (
     AppError,
     WriteOutcome,
     activate_package as activate_package_op,
-    activate_rule as activate_rule_op,
     activate_team as activate_team_op,
     assign_etiqueta as assign_etiqueta_op,
     create_etiqueta as create_etiqueta_op,
@@ -50,9 +49,9 @@ from load.mutations import (
     create_rule as create_rule_op,
     create_team as create_team_op,
     deactivate_package as deactivate_package_op,
-    deactivate_rule as deactivate_rule_op,
     deactivate_team as deactivate_team_op,
     delete_etiqueta as delete_etiqueta_op,
+    delete_rule as delete_rule_op,
     drop_grouped_changelog,
     grouped_changelog,
     pending_entries,
@@ -69,7 +68,6 @@ from load.mutations import (
 from models import (
     AcessoLinha,
     AcessosResposta,
-    ActivateRulePayload,
     AssignEtiquetaPayload,
     Etiquetas,
     ChangelogEntry,
@@ -776,25 +774,6 @@ def get_rule_page(
     return RegraJDM(regra=regra, jdm=_catalogo_jdm_by_sha(regra))
 
 
-@app.get(
-    '/teams/{team_name}/{package_name}/{version}/status/{status}',
-    response_model=list[Regra],
-)
-def get_rules_by_status(
-    team_name: str,
-    package_name: str,
-    version: str,
-    status: str,
-):
-    if status not in {'active', 'inactive'}:
-        raise HTTPException(status_code=400, detail='Status inválido')
-    dados = catalogo()
-    pacote = _pacote(dados, team_name, package_name)
-    regras = regras_da_versao(dados, pacote, version, ativas_apenas=False)
-    quer_ativa = status == 'active'
-    return [regra for regra in regras if regra.ativa is quer_ativa]
-
-
 @app.post('/teams/{team_name}/{package_name}/deactivate')
 def deactivate_package(team_name: str, package_name: str):
     _pacote(catalogo(), team_name, package_name)
@@ -822,9 +801,9 @@ def activate_package(team_name: str, package_name: str):
 
 
 @app.post(
-    '/teams/{team_name}/{package_name}/{version}/rule/deactivate',
+    '/teams/{team_name}/{package_name}/{version}/rule/delete',
 )
-def deactivate_rule(
+def delete_rule(
     team_name: str,
     package_name: str,
     version: str,
@@ -836,7 +815,7 @@ def deactivate_rule(
     outcome = _run_write(
         team_name,
         package_name,
-        lambda dados: deactivate_rule_op(
+        lambda dados: delete_rule_op(
             dados.tree,
             usuario_da_requisicao(),
             team_name,
@@ -847,32 +826,6 @@ def deactivate_rule(
         ),
     )
     return MutationResult(version=outcome.new_tag or HEAD_VERSION)
-
-
-@app.post(
-    '/teams/{team_name}/{package_name}/{version}/rule/activate',
-)
-def activate_rule(
-    team_name: str,
-    package_name: str,
-    version: str,
-    payload: ActivateRulePayload,
-):
-    _exigir_atual(version)
-    if not payload.nome.strip() or payload.nome.strip() != payload.nome:
-        raise HTTPException(status_code=400, detail='Nome da regra inválido')
-    _run_write(
-        team_name,
-        package_name,
-        lambda dados: activate_rule_op(
-            dados.tree,
-            usuario_da_requisicao(),
-            team_name,
-            package_name,
-            payload.nome,
-        ),
-    )
-    return {'ok': True}
 
 
 def _meta_da_versao(

@@ -51,7 +51,6 @@ DESCRIPTION_MAX = 300
 TYPE_NOVA_REGRA = 'Nova Regra'
 TYPE_EXCLUSAO_REGRA = 'Exclusão de Regra'
 TYPE_REGRA_MODIFICADA = 'Regra Modificada'
-TYPE_REATIVACAO_REGRA = 'Reativação de Regra'
 TYPE_ALTERACAO_NOME = 'Alteração de Nome'
 TYPE_CRIACAO_ETIQUETA = 'Criação de Etiqueta'
 TYPE_ALTERACAO_ETIQUETA = 'Alteração de Etiqueta'
@@ -224,7 +223,7 @@ def read_changelog(tree: list[dict[str, Any]], team: str, package: str) -> list[
 
 
 def _empty_package_meta() -> dict[str, Any]:
-    return {'inativo': [], 'etiqueta_cor': {}, 'etiqueta_regra': {}}
+    return {'etiqueta_cor': {}, 'etiqueta_regra': {}}
 
 
 def read_package_meta_at(
@@ -233,17 +232,13 @@ def read_package_meta_at(
     raw = tree_json(tree, path)
     if not isinstance(raw, dict):
         raw = {}
-    inativos = raw.get('inativo', [])
     cores = raw.get('etiqueta_cor', {})
     atribuicoes = raw.get('etiqueta_regra', {})
-    if not isinstance(inativos, list):
-        inativos = []
     if not isinstance(cores, dict):
         cores = {}
     if not isinstance(atribuicoes, dict):
         atribuicoes = {}
     return {
-        'inativo': [str(item) for item in inativos],
         'etiqueta_cor': {str(nome): str(cor) for nome, cor in cores.items()},
         'etiqueta_regra': {
             str(regra): str(etiqueta)
@@ -260,7 +255,6 @@ def read_package_meta(
 
 def _meta_document(meta: dict[str, Any]) -> dict[str, Any]:
     return {
-        'inativo': list(meta['inativo']),
         'etiqueta_cor': dict(meta['etiqueta_cor']),
         'etiqueta_regra': dict(meta['etiqueta_regra']),
     }
@@ -734,7 +728,7 @@ def save_rule(
     )
 
 
-def deactivate_rule(
+def delete_rule(
     tree: list[dict[str, Any]],
     actor: Usuario,
     team: str,
@@ -745,23 +739,17 @@ def deactivate_rule(
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     src = rule_file_path(team, package, nome)
-    item = tree_item(tree, src)
-    if item is None:
+    if tree_item(tree, src) is None:
         raise AppError(404, 'Regra não encontrada')
-    meta = read_package_meta(tree, team, package)
     chamadas = _regras_que_chamam(tree, team, package, nome)
     if chamadas:
-        raise AppError(
-            409,
-            _mensagem_exclusao_bloqueada(nome, chamadas, meta['inativo']),
-        )
-    inativos: list[str] = list(meta['inativo'])
-    if nome not in inativos:
-        inativos.append(nome)
-    meta['inativo'] = inativos
-    files: dict[str, str | None] = {
-        package_meta_path(team, package): dumps_json(_meta_document(meta)),
-    }
+        raise AppError(409, _mensagem_exclusao_bloqueada(nome, chamadas))
+    meta = read_package_meta(tree, team, package)
+    files: dict[str, str | BlobRef | None] = {src: None}
+    if nome in meta['etiqueta_regra']:
+        del meta['etiqueta_regra'][nome]
+        meta_path = package_meta_path(team, package)
+        files[meta_path] = dumps_json(_meta_document(meta))
     return _commit_and_log(
         tree,
         team,
@@ -774,46 +762,10 @@ def deactivate_rule(
             'target': nome,
             'description': description.strip(),
         },
-        f'Inativar regra {team}/{package}/{nome}',
+        f'Excluir regra {team}/{package}/{nome}',
         actor,
         'minor',
         latest,
-    )
-
-
-def activate_rule(
-    tree: list[dict[str, Any]],
-    actor: Usuario,
-    team: str,
-    package: str,
-    nome: str,
-) -> WriteOutcome:
-    assert_editor(actor, tree, team)
-    src = rule_file_path(team, package, nome)
-    if tree_item(tree, src) is None:
-        raise AppError(404, 'Regra não encontrada')
-    meta = read_package_meta(tree, team, package)
-    inativos: list[str] = list(meta['inativo'])
-    if nome not in inativos:
-        raise AppError(409, 'A regra já está ativa.')
-    inativos.remove(nome)
-    meta['inativo'] = inativos
-    return _commit_and_log(
-        tree,
-        team,
-        package,
-        {package_meta_path(team, package): dumps_json(_meta_document(meta))},
-        {
-            'date': _today(),
-            'author': actor.nome,
-            'type': TYPE_REATIVACAO_REGRA,
-            'target': nome,
-            'description': 'Regra reativada.',
-        },
-        f'Reativar regra {team}/{package}/{nome}',
-        actor,
-        None,
-        None,
     )
 
 
@@ -835,11 +787,6 @@ def rename_rule(
     if item_src is None:
         raise AppError(404, 'Regra não encontrada')
     meta = read_package_meta(tree, team, package)
-    if nome in meta['inativo']:
-        raise AppError(
-            409,
-            'A regra está inativa. Reative-a para alterar o nome.',
-        )
     assert_rule_basename_free(tree, team, package, novo, ignore=nome)
     itens = _itens_de_regra(tree, team, package)
     por_sha = _json_por_sha(itens)
@@ -1305,21 +1252,15 @@ def _regras_que_chamam(
     return chamadas
 
 
-def _mensagem_exclusao_bloqueada(
-    nome: str, chamadas: list[str], inativas: list[str]
-) -> str:
-    marcas = [
-        f'{regra} (inativa)' if regra in inativas else regra
-        for regra in chamadas
-    ]
-    lista = '\n'.join(f'- {regra}' for regra in marcas)
+def _mensagem_exclusao_bloqueada(nome: str, chamadas: list[str]) -> str:
+    lista = ', '.join(chamadas)
     return (
+        'AÇÃO NÃO PERMITIDA: '
         f'Não é possível excluir a regra {nome}. Essa regra é '
         'referenciada por outras regras (via decision nodes) e '
         'excluí-la pode causar inconsistências.\n'
         'Para excluir esta regra, altere ou exclua as demais regras '
-        'que a chamam:\n'
-        f'{lista}'
+        f'que a chamam: {lista}'
     )
 
 
