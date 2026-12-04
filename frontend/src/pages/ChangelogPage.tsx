@@ -46,8 +46,11 @@ function entryBlob(entry: ChangelogEntry, version: string) {
 }
 
 export function ChangelogPage() {
-  const { teamName = '', packageName = '', version = CURRENT_VERSION } =
-    useParams()
+  const {
+    teamId: teamName = '',
+    packageId: packageName = '',
+    version = CURRENT_VERSION,
+  } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const filters = filtersFromState(location.state)
@@ -80,7 +83,7 @@ export function ChangelogPage() {
   )
   const pkg =
     packages.status === 'ready'
-      ? packages.data.find((item) => item.nome === packageName)
+      ? packages.data.find((item) => item.id === packageName)
       : undefined
   const canPublish =
     canCreate &&
@@ -199,7 +202,7 @@ export function ChangelogPage() {
     <PageShell>
       <PageHeader
         title="Histórico de versões"
-        subtitle={packageName}
+        subtitle={pkg?.nome || 'Pacote'}
         onBack={() =>
           navigate(
             withInactive(

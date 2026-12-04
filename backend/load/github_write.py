@@ -1,5 +1,6 @@
 import hashlib
 import urllib.parse
+from dataclasses import dataclass
 from typing import Any
 
 from config import get_settings
@@ -17,6 +18,16 @@ from load.helpers import (
 from load.load_tree import _owner_repo
 
 _CONFLICT_STATUSES = {409, 422}
+
+
+@dataclass(frozen=True)
+class BlobRef:
+    """Blob que já existe: o commit só aponta o caminho para este SHA."""
+
+    sha: str
+
+
+FileChange = str | BlobRef | None
 
 
 def repo_api() -> str:
@@ -74,7 +85,7 @@ def git_blob_sha(content: str) -> str:
 
 
 def _tree_entries(
-    changes: dict[str, str | None],
+    changes: dict[str, FileChange],
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     tree_entries: list[dict[str, Any]] = []
     blob_shas: dict[str, str] = {}
@@ -85,6 +96,15 @@ def _tree_entries(
                 'mode': '100644',
                 'type': 'blob',
                 'sha': None,
+            })
+            continue
+        if isinstance(content, BlobRef):
+            blob_shas[path] = content.sha
+            tree_entries.append({
+                'path': path,
+                'mode': '100644',
+                'type': 'blob',
+                'sha': content.sha,
             })
             continue
         sha = git_blob_sha(content)
@@ -100,7 +120,7 @@ def _tree_entries(
 
 def _commit_on_head(
     head: dict[str, Any],
-    changes: dict[str, str | None],
+    changes: dict[str, FileChange],
     message: str,
     author_name: str,
     author_email: str,
@@ -153,7 +173,7 @@ def _update_ref(commit_sha: str) -> None:
 
 
 def commit_files(
-    changes: dict[str, str | None],
+    changes: dict[str, FileChange],
     message: str,
     author_name: str,
     author_email: str,
@@ -161,8 +181,8 @@ def commit_files(
 ) -> dict[str, Any]:
     """Cria um commit na branch padrão.
 
-    `changes` mapeia caminho → conteúdo (texto) ou None para apagar.
-    Devolve o commit criado e os SHAs dos blobs gravados.
+    `changes` mapeia caminho → texto, BlobRef (reusa o blob) ou None
+    para apagar. Devolve o commit criado e os SHAs dos blobs gravados.
     """
     if not changes:
         raise ValueError('Nenhum arquivo para commitar')

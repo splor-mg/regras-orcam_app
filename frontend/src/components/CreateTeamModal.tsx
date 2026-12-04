@@ -9,7 +9,7 @@ const DESCRIPTION_MAX = 300
 
 type CreateTeamModalProps = {
   onCancel: () => void
-  onCreated: (nome: string) => void
+  onCreated: (id: string) => void
 }
 
 export function CreateTeamModal({ onCancel, onCreated }: CreateTeamModalProps) {
@@ -43,7 +43,7 @@ export function CreateTeamModal({ onCancel, onCreated }: CreateTeamModalProps) {
         { nome, descricao: newDescription.trim() },
         { token },
       )
-      onCreated(created.nome)
+      onCreated(created.id)
     } catch (error) {
       setBusy(false)
       setFormError(

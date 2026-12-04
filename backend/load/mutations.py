@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import re
+import secrets
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -16,12 +18,14 @@ from load.access import (
     sem_equipe,
 )
 from load.github_write import (
+    BlobRef,
     commit_files,
     create_tag,
 )
 from load.helpers import (
     GitHubError,
     _version_key,
+    baixar_json_blobs,
     bump_version,
     dumps_json,
     remember_tag,
@@ -39,13 +43,16 @@ except Exception:
     _TZ = timezone(timedelta(hours=-3))
 
 PACKAGE_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
+RULE_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*$')
 ETIQUETA_NAME_RE = re.compile(r'^[\w][\w ._-]{0,39}$', re.UNICODE)
 COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 FORBIDDEN_PACKAGE_NAMES = {'_meta', 'changelog'}
+DESCRIPTION_MAX = 300
 TYPE_NOVA_REGRA = 'Nova Regra'
 TYPE_EXCLUSAO_REGRA = 'Exclusão de Regra'
 TYPE_REGRA_MODIFICADA = 'Regra Modificada'
 TYPE_REATIVACAO_REGRA = 'Reativação de Regra'
+TYPE_ALTERACAO_NOME = 'Alteração de Nome'
 TYPE_CRIACAO_ETIQUETA = 'Criação de Etiqueta'
 TYPE_ALTERACAO_ETIQUETA = 'Alteração de Etiqueta'
 TYPE_EXCLUSAO_ETIQUETA = 'Exclusão de Etiqueta'
@@ -67,6 +74,7 @@ class WriteOutcome:
     new_tag: str | None = None
     commit_sha: str = ''
     contents: dict[str, Any] = field(default_factory=dict)
+    entity_id: str = ''
 
 
 def assert_package_active(
@@ -219,8 +227,10 @@ def _empty_package_meta() -> dict[str, Any]:
     return {'inativo': [], 'etiqueta_cor': {}, 'etiqueta_regra': {}}
 
 
-def read_package_meta(tree: list[dict[str, Any]], team: str, package: str) -> dict[str, Any]:
-    raw = tree_json(tree, package_meta_path(team, package))
+def read_package_meta_at(
+    tree: list[dict[str, Any]], path: str
+) -> dict[str, Any]:
+    raw = tree_json(tree, path)
     if not isinstance(raw, dict):
         raw = {}
     inativos = raw.get('inativo', [])
@@ -236,9 +246,16 @@ def read_package_meta(tree: list[dict[str, Any]], team: str, package: str) -> di
         'inativo': [str(item) for item in inativos],
         'etiqueta_cor': {str(nome): str(cor) for nome, cor in cores.items()},
         'etiqueta_regra': {
-            str(regra): str(etiqueta) for regra, etiqueta in atribuicoes.items()
+            str(regra): str(etiqueta)
+            for regra, etiqueta in atribuicoes.items()
         },
     }
+
+
+def read_package_meta(
+    tree: list[dict[str, Any]], team: str, package: str
+) -> dict[str, Any]:
+    return read_package_meta_at(tree, package_meta_path(team, package))
 
 
 def _meta_document(meta: dict[str, Any]) -> dict[str, Any]:
@@ -332,22 +349,57 @@ def validate_package_name(nome: str) -> str:
 
 
 def assert_package_name_unique(
-    tree: list[dict[str, Any]], nome: str
+    tree: list[dict[str, Any]],
+    team: str,
+    nome: str,
+    ignore: str | None = None,
 ) -> None:
-    prefix = 'rules/'
-    for item in tree:
-        if item.get('type') != 'tree':
+    meta = read_team_meta(tree, team)
+    for atual, info in meta.items():
+        if ignore and atual == ignore:
             continue
-        path = item.get('path', '')
-        if not path.startswith(prefix) or path.count('/') != 2:
-            continue
-        _, equipe, pacote = path.split('/', 2)
-        if pacote == nome:
+        if isinstance(info, dict) and str(info.get('nome') or '') == nome:
             raise AppError(
-                409,
-                f'O nome {nome} já existe em {equipe}/{nome}. '
-                'Nomes de pacotes devem ser únicos.',
+                409, f'O pacote {nome} já existe nesta equipe.'
             )
+
+
+def novo_id(ocupados: set[str]) -> str:
+    for _ in range(8):
+        candidato = secrets.token_hex(8)
+        if candidato not in ocupados:
+            return candidato
+    raise AppError(500, 'Não foi possível gerar um identificador.')
+
+
+def ids_de_pacote(tree: list[dict[str, Any]]) -> set[str]:
+    """Ids já usados como pasta de pacote, em qualquer equipe.
+
+    A tag é {id}/vX.Y.ZZ, então o id do pacote é único no repositório.
+    """
+    ids: set[str] = set()
+    for item in tree:
+        if item.get('type') != 'blob':
+            continue
+        path = str(item.get('path') or '')
+        if (
+            path.count('/') != 2
+            or not path.startswith('rules/')
+            or not path.endswith('/_meta.json')
+        ):
+            continue
+        raw = tree_json(tree, path)
+        if isinstance(raw, dict):
+            ids.update(str(chave) for chave in raw if chave)
+    return ids
+
+
+def _rotulo(info: Any, fallback: str) -> str:
+    if isinstance(info, dict):
+        nome = str(info.get('nome') or '').strip()
+        if nome:
+            return nome
+    return fallback
 
 
 def assert_rule_basename_free(
@@ -372,7 +424,7 @@ def _commit_and_log(
     tree: list[dict[str, Any]],
     team: str,
     package: str,
-    file_changes: dict[str, str | None],
+    file_changes: dict[str, str | BlobRef | None],
     entry: dict[str, str],
     message: str,
     actor: Usuario,
@@ -395,13 +447,12 @@ def _commit_and_log(
     result = commit_files(files, message, nome, email)
     contents: dict[str, Any] = {changelog_path: payload}
     for path, content in file_changes.items():
-        if content is None:
+        if not isinstance(content, str) or not path.endswith('.json'):
             continue
-        if path.endswith('.json'):
-            try:
-                contents[path] = json.loads(content)
-            except Exception:
-                pass
+        try:
+            contents[path] = json.loads(content)
+        except Exception:
+            pass
     deletes = [
         path for path, content in file_changes.items() if content is None
     ]
@@ -426,32 +477,39 @@ def create_package(
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     nome = validate_package_name(nome)
-    assert_package_name_unique(tree, nome)
     if tree_item(tree, team_meta_path(team)) is None:
         raise AppError(404, 'Equipe não encontrada')
+    assert_package_name_unique(tree, team, nome)
     team_meta = read_team_meta(tree, team)
-    team_meta[nome] = {'descricao': descricao.strip(), 'status': 'ativo'}
+    package_id = novo_id(ids_de_pacote(tree))
+    team_meta[package_id] = {
+        'nome': nome,
+        'descricao': descricao.strip(),
+        'status': 'ativo',
+    }
     package_meta = _empty_package_meta()
     changelog: list[Any] = []
     files = {
         team_meta_path(team): dumps_json(team_meta),
-        package_meta_path(team, nome): dumps_json(package_meta),
-        package_changelog_path(team, nome): dumps_json(changelog),
+        package_meta_path(team, package_id): dumps_json(package_meta),
+        package_changelog_path(team, package_id): dumps_json(changelog),
     }
+    equipe = _rotulo(read_catalog_meta(tree).get(team), team)
     author_name, author_email = _author(actor)
     result = commit_files(
         files,
-        f'Criar pacote {team}/{nome}',
+        f'Criar pacote {equipe}/{nome}',
         author_name,
         author_email,
     )
     return WriteOutcome(
         blobs=result['blobs'],
         commit_sha=result['commit']['sha'],
+        entity_id=package_id,
         contents={
             team_meta_path(team): team_meta,
-            package_meta_path(team, nome): package_meta,
-            package_changelog_path(team, nome): changelog,
+            package_meta_path(team, package_id): package_meta,
+            package_changelog_path(team, package_id): changelog,
         },
     )
 
@@ -466,6 +524,8 @@ def deactivate_package(
     team_meta = read_team_meta(tree, team)
     if package not in team_meta:
         raise AppError(404, 'Pacote não encontrado')
+    rotulo = _rotulo(team_meta.get(package), package)
+    equipe = _rotulo(read_catalog_meta(tree).get(team), team)
     author_name, author_email = _author(actor)
     if not package_has_rules(tree, team, package):
         del team_meta[package]
@@ -483,7 +543,7 @@ def deactivate_package(
         files[team_meta_path(team)] = dumps_json(team_meta)
         result = commit_files(
             files,
-            f'Excluir pacote vazio {team}/{package}',
+            f'Excluir pacote vazio {equipe}/{rotulo}',
             author_name,
             author_email,
         )
@@ -501,7 +561,7 @@ def deactivate_package(
     team_meta[package] = info
     result = commit_files(
         {team_meta_path(team): dumps_json(team_meta)},
-        f'Inativar pacote {team}/{package}',
+        f'Inativar pacote {equipe}/{rotulo}',
         author_name,
         author_email,
     )
@@ -529,16 +589,72 @@ def activate_package(
         raise AppError(409, 'O pacote já está ativo.')
     info['status'] = 'ativo'
     team_meta[package] = info
+    rotulo = _rotulo(info, package)
+    equipe = _rotulo(read_catalog_meta(tree).get(team), team)
     author_name, author_email = _author(actor)
     result = commit_files(
         {team_meta_path(team): dumps_json(team_meta)},
-        f'Reativar pacote {team}/{package}',
+        f'Reativar pacote {equipe}/{rotulo}',
         author_name,
         author_email,
     )
     return WriteOutcome(
         blobs=result['blobs'],
         commit_sha=result['commit']['sha'],
+        contents={team_meta_path(team): team_meta},
+    )
+
+
+def update_package(
+    tree: list[dict[str, Any]],
+    actor: Usuario,
+    team: str,
+    package: str,
+    novo_nome: str,
+    descricao: str,
+) -> WriteOutcome:
+    assert_editor(actor, tree, team)
+    novo = validate_package_name(novo_nome)
+    team_meta = copy.deepcopy(read_team_meta(tree, team))
+    info = team_meta.get(package)
+    if not isinstance(info, dict):
+        raise AppError(404, 'Pacote não encontrado')
+    if info.get('status') != 'ativo':
+        raise AppError(
+            409,
+            'O pacote está inativo. Reative-o para editar o nome '
+            'ou a descrição.',
+        )
+    descricao = descricao.strip()
+    if len(descricao) > DESCRIPTION_MAX:
+        raise AppError(
+            400, 'A descrição pode ter no máximo 300 caracteres.'
+        )
+    atual_nome = str(info.get('nome') or '')
+    atual = str(info.get('descricao') or '')
+    if novo == atual_nome and descricao == atual:
+        raise AppError(400, 'Nada para alterar neste pacote.')
+    if novo != atual_nome:
+        assert_package_name_unique(tree, team, novo, ignore=package)
+    info['nome'] = novo
+    info['descricao'] = descricao
+    equipe = _rotulo(read_catalog_meta(tree).get(team), team)
+    mensagem = (
+        f'Renomear pacote {equipe}/{atual_nome} para {novo}'
+        if novo != atual_nome
+        else f'Atualizar descrição do pacote {equipe}/{novo}'
+    )
+    author_name, author_email = _author(actor)
+    result = commit_files(
+        {team_meta_path(team): dumps_json(team_meta)},
+        mensagem,
+        author_name,
+        author_email,
+    )
+    return WriteOutcome(
+        blobs=result['blobs'],
+        commit_sha=result['commit']['sha'],
+        entity_id=package,
         contents={team_meta_path(team): team_meta},
     )
 
@@ -692,6 +808,77 @@ def activate_rule(
         actor,
         None,
         None,
+    )
+
+
+def rename_rule(
+    tree: list[dict[str, Any]],
+    actor: Usuario,
+    team: str,
+    package: str,
+    nome: str,
+    novo_nome: str,
+    latest: str | None,
+) -> WriteOutcome:
+    assert_editor(actor, tree, team)
+    novo = validate_rule_name(novo_nome)
+    if novo == nome:
+        raise AppError(400, 'Nada para alterar nesta regra.')
+    src = rule_file_path(team, package, nome)
+    item_src = tree_item(tree, src)
+    if item_src is None:
+        raise AppError(404, 'Regra não encontrada')
+    meta = read_package_meta(tree, team, package)
+    if nome in meta['inativo']:
+        raise AppError(
+            409,
+            'A regra está inativa. Reative-a para alterar o nome.',
+        )
+    assert_rule_basename_free(tree, team, package, novo, ignore=nome)
+    itens = _itens_de_regra(tree, team, package)
+    por_sha = _json_por_sha(itens)
+    mudancas: dict[str, str | BlobRef | None] = {}
+    for item in itens:
+        path = str(item['path'])
+        bruto = por_sha.get(str(item.get('sha') or ''))
+        if not isinstance(bruto, dict):
+            continue
+        jdm = copy.deepcopy(bruto)
+        if not _trocar_chave_regra(jdm, nome, novo):
+            continue
+        mudancas[path] = dumps_json(jdm)
+    sha_src = str(item_src.get('sha') or '')
+    if not sha_src:
+        raise AppError(502, 'Árvore sem SHA ao renomear a regra.')
+    dst = rule_file_path(team, package, novo)
+    if src in mudancas:
+        mudancas[dst] = mudancas.pop(src)
+    else:
+        mudancas[dst] = BlobRef(sha_src)
+    mudancas[src] = None
+    if nome in meta['etiqueta_regra']:
+        meta['etiqueta_regra'][novo] = meta['etiqueta_regra'].pop(nome)
+        mudancas[package_meta_path(team, package)] = dumps_json(
+            _meta_document(meta)
+        )
+    return _commit_and_log(
+        tree,
+        team,
+        package,
+        mudancas,
+        {
+            'date': _today(),
+            'author': actor.nome,
+            'type': TYPE_ALTERACAO_NOME,
+            'target': novo,
+            'description': (
+                f'Alteração nome da regra de {nome} para {novo}'
+            ),
+        },
+        f'Renomear regra {team}/{package}/{nome} para {novo}',
+        actor,
+        'patch',
+        latest,
     )
 
 
@@ -1002,6 +1189,78 @@ def validate_team_name(nome: str) -> str:
     return valor
 
 
+def validate_rule_name(nome: str) -> str:
+    valor = nome.strip()
+    if not valor or not RULE_NAME_RE.fullmatch(valor):
+        raise AppError(
+            400,
+            'O nome da regra só pode conter letras, números, '
+            'hífen e sublinhado, e não pode ter barra.',
+        )
+    if valor in {'_meta', 'changelog'}:
+        raise AppError(
+            400, f'O nome {valor} não pode ser usado para uma regra.'
+        )
+    return valor
+
+
+def assert_team_name_free(
+    tree: list[dict[str, Any]], nome: str, ignore: str | None = None
+) -> None:
+    catalog = read_catalog_meta(tree)
+    for atual, info in catalog.items():
+        if ignore and atual == ignore:
+            continue
+        if isinstance(info, dict) and str(info.get('nome') or '') == nome:
+            raise AppError(409, f'A equipe {nome} já existe.')
+
+
+def _itens_de_regra(
+    tree: list[dict[str, Any]], team: str, package: str
+) -> list[dict[str, Any]]:
+    prefix = package_dir(team, package) + '/'
+    itens: list[dict[str, Any]] = []
+    for item in tree:
+        path = str(item.get('path') or '')
+        if item.get('type') != 'blob' or not path.startswith(prefix):
+            continue
+        if not path.endswith('.json'):
+            continue
+        if path.endswith('/_meta.json') or path.endswith('/changelog.json'):
+            continue
+        itens.append(item)
+    return itens
+
+
+def _json_por_sha(itens: list[dict[str, Any]]) -> dict[str, Any]:
+    urls: dict[str, str] = {}
+    for item in itens:
+        sha = str(item.get('sha') or '')
+        url = str(item.get('url') or '')
+        if not sha or not url:
+            raise AppError(502, 'Árvore sem SHA ao renomear a regra.')
+        urls[sha] = url
+    if not urls:
+        return {}
+    return asyncio.run(baixar_json_blobs(urls))
+
+
+def _trocar_chave_regra(jdm: dict[str, Any], antigo: str, novo: str) -> bool:
+    nos = jdm.get('nodes')
+    if not isinstance(nos, list):
+        return False
+    mudou = False
+    for no in nos:
+        if not isinstance(no, dict) or no.get('type') != 'decisionNode':
+            continue
+        conteudo = no.get('content')
+        if not isinstance(conteudo, dict) or conteudo.get('key') != antigo:
+            continue
+        conteudo['key'] = novo
+        mudou = True
+    return mudou
+
+
 def team_has_packages(tree: list[dict[str, Any]], team: str) -> bool:
     if tree_item(tree, team_meta_path(team)) is None:
         return False
@@ -1022,7 +1281,7 @@ def _blobs_da_equipe(tree: list[dict[str, Any]], nome: str) -> list[str]:
 
 
 def _commit_team(
-    files: dict[str, str | None],
+    files: dict[str, str | BlobRef | None],
     message: str,
     actor: Usuario,
     **extra: Any,
@@ -1038,6 +1297,53 @@ def _commit_team(
     )
 
 
+def update_team(
+    tree: list[dict[str, Any]],
+    actor: Usuario,
+    team: str,
+    novo_nome: str,
+    descricao: str,
+) -> WriteOutcome:
+    assert_admin(actor)
+    novo = validate_team_name(novo_nome)
+    catalog = read_catalog_meta(tree)
+    info = catalog.get(team)
+    if not isinstance(info, dict):
+        raise AppError(404, 'Equipe não encontrada')
+    if info.get('status') != 'ativo':
+        raise AppError(
+            409,
+            'A equipe está inativa. Reative-a para editar o nome '
+            'ou a descrição.',
+        )
+    descricao = descricao.strip()
+    if len(descricao) > DESCRIPTION_MAX:
+        raise AppError(
+            400, 'A descrição pode ter no máximo 300 caracteres.'
+        )
+    atual_nome = str(info.get('nome') or '')
+    atual = str(info.get('descricao') or '')
+    if novo == atual_nome and descricao == atual:
+        raise AppError(400, 'Nada para alterar nesta equipe.')
+    if novo != atual_nome:
+        assert_team_name_free(tree, novo, ignore=team)
+    info['nome'] = novo
+    info['descricao'] = descricao
+    mensagem = (
+        f'Renomear equipe {atual_nome} para {novo}'
+        if novo != atual_nome
+        else f'Atualizar descrição da equipe {novo}'
+    )
+    outcome = _commit_team(
+        {CATALOG_META_PATH: dumps_json(catalog)},
+        mensagem,
+        actor,
+        contents={CATALOG_META_PATH: catalog},
+    )
+    outcome.entity_id = team
+    return outcome
+
+
 def create_team(
     tree: list[dict[str, Any]],
     actor: Usuario,
@@ -1046,21 +1352,27 @@ def create_team(
 ) -> WriteOutcome:
     assert_admin(actor)
     nome = validate_team_name(nome)
+    assert_team_name_free(tree, nome)
     catalog = read_catalog_meta(tree)
-    if nome in catalog or tree_item(tree, team_meta_path(nome)) is not None:
-        raise AppError(409, f'A equipe {nome} já existe.')
-    catalog[nome] = {'descricao': descricao.strip(), 'status': 'ativo'}
+    team_id = novo_id(set(catalog))
+    catalog[team_id] = {
+        'nome': nome,
+        'descricao': descricao.strip(),
+        'status': 'ativo',
+    }
     pacotes: dict[str, Any] = {}
     paths = {
         CATALOG_META_PATH: catalog,
-        team_meta_path(nome): pacotes,
+        team_meta_path(team_id): pacotes,
     }
-    return _commit_team(
+    outcome = _commit_team(
         {path: dumps_json(conteudo) for path, conteudo in paths.items()},
         f'Criar equipe {nome}',
         actor,
         contents=paths,
     )
+    outcome.entity_id = team_id
+    return outcome
 
 
 def deactivate_team(
@@ -1072,12 +1384,13 @@ def deactivate_team(
     if not isinstance(info, dict):
         raise AppError(404, 'Equipe não encontrada')
     acessos = sem_equipe(read_access(tree), nome)
+    rotulo = _rotulo(info, nome)
     if team_has_packages(tree, nome):
         info['status'] = 'inativo'
         paths = {CATALOG_META_PATH: catalog, ACCESS_PATH: acessos}
         return _commit_team(
             {path: dumps_json(conteudo) for path, conteudo in paths.items()},
-            f'Inativar equipe {nome}',
+            f'Inativar equipe {rotulo}',
             actor,
             contents=paths,
         )
@@ -1088,7 +1401,7 @@ def deactivate_team(
     files[ACCESS_PATH] = dumps_json(acessos)
     return _commit_team(
         files,
-        f'Excluir equipe vazia {nome}',
+        f'Excluir equipe vazia {rotulo}',
         actor,
         deletes=deletes,
         prefixes=[f'rules/{nome}'],
@@ -1107,7 +1420,7 @@ def activate_team(
     info['status'] = 'ativo'
     return _commit_team(
         {CATALOG_META_PATH: dumps_json(catalog)},
-        f'Reativar equipe {nome}',
+        f'Reativar equipe {_rotulo(info, nome)}',
         actor,
         contents={CATALOG_META_PATH: catalog},
     )

@@ -82,6 +82,15 @@ export function IconEye(props: IconProps) {
   )
 }
 
+export function IconRename(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 20h16" />
+      <path d="M7 16l8-8 3 3-8 8H7z" />
+    </Svg>
+  )
+}
+
 export function IconPencil(props: IconProps) {
   return (
     <Svg {...props}>

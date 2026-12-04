@@ -47,19 +47,19 @@ export function Sidebar() {
           <ul className="sidebar-children">
             {teams.map((team) => (
               <TeamBranch
-                key={team.nome}
+                key={team.id}
                 team={team}
                 token={token}
-                expanded={Boolean(openTeams[team.nome])}
+                expanded={Boolean(openTeams[team.id])}
                 openPackages={openPackages}
                 onToggleTeam={() =>
                   setOpenTeams((current) => ({
                     ...current,
-                    [team.nome]: !current[team.nome],
+                    [team.id]: !current[team.id],
                   }))
                 }
-                onTogglePackage={(packageName) => {
-                  const key = `${team.nome}/${packageName}`
+                onTogglePackage={(packageId) => {
+                  const key = `${team.id}/${packageId}`
                   setOpenPackages((current) => ({
                     ...current,
                     [key]: !current[key],
@@ -87,11 +87,11 @@ function TeamBranch({
   expanded: boolean
   openPackages: Record<string, boolean>
   onToggleTeam: () => void
-  onTogglePackage: (packageName: string) => void
+  onTogglePackage: (packageId: string) => void
 }) {
   const packagesQuery = useQuery({
-    queryKey: catalogKeys.packages(token, team.nome),
-    queryFn: ({ signal }) => getPackages(team.nome, { signal, token }),
+    queryKey: catalogKeys.packages(token, team.id),
+    queryFn: ({ signal }) => getPackages(team.id, { signal, token }),
     enabled: expanded,
   })
   const packages = (packagesQuery.data ?? []).filter((item) => item.ativa)
@@ -108,7 +108,7 @@ function TeamBranch({
           <IconChevron size={14} />
         </button>
         <NavLink
-          to={paths.team(team.nome)}
+          to={paths.team(team.id)}
           className={({ isActive }) =>
             isActive ? 'sidebar-link sidebar-link-current' : 'sidebar-link'
           }
@@ -128,15 +128,15 @@ function TeamBranch({
             <li className="sidebar-empty-hint">Equipe vazia</li>
           ) : null}
           {packages.map((pkg) => {
-            const key = `${team.nome}/${pkg.nome}`
+            const key = `${team.id}/${pkg.id}`
             return (
               <PackageBranch
-                key={pkg.nome}
-                teamName={team.nome}
+                key={pkg.id}
+                teamName={team.id}
                 pkg={pkg}
                 token={token}
                 expanded={Boolean(openPackages[key])}
-                onToggle={() => onTogglePackage(pkg.nome)}
+                onToggle={() => onTogglePackage(pkg.id)}
               />
             )
           })}
@@ -160,9 +160,9 @@ function PackageBranch({
   onToggle: () => void
 }) {
   const rulesQuery = useQuery({
-    queryKey: catalogKeys.rules(token, teamName, pkg.nome, CURRENT_VERSION, 'active'),
+    queryKey: catalogKeys.rules(token, teamName, pkg.id, CURRENT_VERSION, 'active'),
     queryFn: ({ signal }) =>
-      getRulesByVersion(teamName, pkg.nome, CURRENT_VERSION, { signal, token }),
+      getRulesByVersion(teamName, pkg.id, CURRENT_VERSION, { signal, token }),
     enabled: expanded,
   })
   const rules = [...(rulesQuery.data ?? [])].sort((a, b) =>
@@ -181,7 +181,7 @@ function PackageBranch({
           <IconChevron size={14} />
         </button>
         <NavLink
-          to={paths.rules(teamName, pkg.nome, CURRENT_VERSION)}
+          to={paths.rules(teamName, pkg.id, CURRENT_VERSION)}
           className={({ isActive }) =>
             isActive ? 'sidebar-link sidebar-link-current' : 'sidebar-link'
           }
@@ -202,7 +202,7 @@ function PackageBranch({
             <li key={rule.nome} className="sidebar-node">
               <span className="sidebar-toggle-placeholder" />
               <NavLink
-                to={paths.rule(teamName, pkg.nome, CURRENT_VERSION, rule.nome, 'view')}
+                to={paths.rule(teamName, pkg.id, CURRENT_VERSION, rule.nome, 'view')}
                 className={({ isActive }) =>
                   isActive ? 'sidebar-link sidebar-link-current' : 'sidebar-link'
                 }

@@ -205,7 +205,7 @@ export function ReportsPage() {
     ? (packagesQuery.data ?? []).filter((item) => item.ativa)
     : []
   const selectedPackage = (packagesQuery.data ?? []).find(
-    (item) => item.nome === packageName,
+    (item) => item.id === packageName,
   )
   const packageInactive = selectedPackage?.ativa === false
   const versions =
@@ -302,7 +302,7 @@ export function ReportsPage() {
           >
             <option value="">Selecione</option>
             {teams.map((team) => (
-              <option key={team.nome} value={team.nome}>
+              <option key={team.id} value={team.id}>
                 {team.nome}
               </option>
             ))}
@@ -324,12 +324,12 @@ export function ReportsPage() {
             >
               <option value="">Selecione</option>
               {packages.map((pkg) => (
-                <option key={pkg.nome} value={pkg.nome}>
+                <option key={pkg.id} value={pkg.id}>
                   {pkg.nome}
                 </option>
               ))}
               {packageInactive && selectedPackage ? (
-                <option value={selectedPackage.nome} disabled>
+                <option value={selectedPackage.id} disabled>
                   {selectedPackage.nome} (inativo)
                 </option>
               ) : null}

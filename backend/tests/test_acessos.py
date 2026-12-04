@@ -115,23 +115,27 @@ def test_sem_equipe_tira_o_nome_de_todos_os_times():
 def test_criar_equipe_grava_os_dois_metas(monkeypatch: pytest.MonkeyPatch):
     helpers._blob_cache.clear()
     calls = _mock_commit(monkeypatch)
+    monkeypatch.setattr(mutations, 'novo_id', lambda _ocupados: 'idDCAF')
     tree = [
         _blob(
             'rules/_meta.json',
             'meta',
-            {'Outra': {'descricao': '', 'status': 'ativo'}},
+            {'idOutra': {'nome': 'Outra', 'descricao': '', 'status': 'ativo'}},
         ),
-        _pasta('rules/Outra'),
-        _blob('rules/Outra/_meta.json', 'out', {}),
+        _pasta('rules/idOutra'),
+        _blob('rules/idOutra/_meta.json', 'out', {}),
     ]
-    mutations.create_team(tree, _admin(), 'DCAF', 'Equipe de teste')
+    outcome = mutations.create_team(tree, _admin(), 'DCAF', 'Equipe de teste')
     files = calls[0]['files']
     catalogo = json.loads(files['rules/_meta.json'])
-    assert catalogo['DCAF'] == {
+    assert outcome.entity_id == 'idDCAF'
+    assert catalogo['idDCAF'] == {
+        'nome': 'DCAF',
         'descricao': 'Equipe de teste',
         'status': 'ativo',
     }
-    assert json.loads(files['rules/DCAF/_meta.json']) == {}
+    assert catalogo['idOutra']['nome'] == 'Outra'
+    assert json.loads(files['rules/idDCAF/_meta.json']) == {}
     assert calls[0]['author_email'] == '7+ana@users.noreply.github.com'
 
 

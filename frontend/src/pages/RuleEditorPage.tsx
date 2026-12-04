@@ -35,8 +35,8 @@ const RULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
 export function RuleEditorPage() {
   const {
-    teamName = '',
-    packageName = '',
+    teamId: teamName = '',
+    packageId: packageName = '',
     version = '',
     mode = 'view',
     '*': ruleSplat = '',
@@ -56,7 +56,7 @@ export function RuleEditorPage() {
     queryFn: ({ signal }) => getPackages(teamName, { signal, token }),
     enabled: Boolean(teamName),
   })
-  const pacoteAtual = packagesQuery.data?.find((item) => item.nome === packageName)
+  const pacoteAtual = packagesQuery.data?.find((item) => item.id === packageName)
   const packageFrozen =
     pacoteAtual?.ativa === false || pacoteAtual?.equipe.ativa === false
   const editorRef = useRef<JdmEditorHandle>(null)
@@ -273,7 +273,7 @@ export function RuleEditorPage() {
     <PageShell wide>
       <PageHeader
         title={isNew ? 'Nova regra' : ruleName}
-        subtitle={`${packageName} · ${version === CURRENT_VERSION ? 'versão atual (aguardando release)' : `versão ${version}`}${currentMode === 'view' ? ' · visualização' : ' · edição'}`}
+        subtitle={`${pacoteAtual?.nome || 'Pacote'} · ${version === CURRENT_VERSION ? 'versão atual (aguardando release)' : `versão ${version}`}${currentMode === 'view' ? ' · visualização' : ' · edição'}`}
         onBack={() => void handleBack()}
         extraControls={
           currentMode === 'edit' ? (

@@ -119,6 +119,19 @@ export function createPackage(
   )
 }
 
+export function updatePackage(
+  teamName: string,
+  packageName: string,
+  payload: { nome: string; descricao: string },
+  options?: RequestOptions,
+) {
+  return sendJson<Pacote>(
+    'PUT',
+    `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}`,
+    { ...options, body: payload },
+  )
+}
+
 export function getPackageVersions(
   teamName: string,
   packageName: string,
@@ -360,6 +373,22 @@ export function createRule(
   )
 }
 
+export function renameRule(
+  teamName: string,
+  packageName: string,
+  version: string,
+  ruleName: string,
+  nome: string,
+  options?: RequestOptions,
+) {
+  const query = new URLSearchParams({ name: ruleName })
+  return sendJson<{ version: string }>(
+    'PUT',
+    `/teams/${encodeURIComponent(teamName)}/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}/rule/name?${query.toString()}`,
+    { ...options, body: { nome } },
+  )
+}
+
 function nomeDoPdf(cabecalho: string | null): string | null {
   if (!cabecalho) return null
   const encontrado = /filename="([^"]+)"/.exec(cabecalho)
@@ -446,6 +475,17 @@ export function createTeam(
   options?: RequestOptions,
 ) {
   return sendJson<Equipe>('POST', '/teams', { ...options, body: payload })
+}
+
+export function updateTeam(
+  teamName: string,
+  payload: { nome: string; descricao: string },
+  options?: RequestOptions,
+) {
+  return sendJson<Equipe>('PUT', `/teams/${encodeURIComponent(teamName)}`, {
+    ...options,
+    body: payload,
+  })
 }
 
 export function deactivateTeam(teamName: string, options?: RequestOptions) {

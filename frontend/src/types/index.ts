@@ -15,19 +15,26 @@ export interface AcessoLinha {
   equipes: string[]
 }
 
+export interface EquipeOpcao {
+  id: string
+  nome: string
+}
+
 export interface Acessos {
   organizacao: string
   linhas: AcessoLinha[]
-  equipes_ativas: string[]
+  equipes_ativas: EquipeOpcao[]
 }
 
 export interface Equipe {
+  id: string
   nome: string
   descricao: string
   ativa: boolean
 }
 
 export interface Pacote {
+  id: string
   nome: string
   descricao: string
   equipe: Equipe

@@ -32,8 +32,10 @@ from load.github_write import blob_url
 from load.helpers import (
     GitHubError,
     baixar_json_blobs,
+    pasta_no_commit,
     refresh_new_tags,
     remember_blob,
+    tag_da_versao,
     tree_at,
 )
 from load.mutations import (
@@ -56,9 +58,13 @@ from load.mutations import (
     pending_entries,
     publish_version as publish_version_op,
     read_package_meta,
+    read_package_meta_at,
+    rename_rule as rename_rule_op,
     save_acessos as save_acessos_op,
     save_rule as save_rule_op,
     update_etiqueta as update_etiqueta_op,
+    update_package as update_package_op,
+    update_team as update_team_op,
 )
 from models import (
     AcessoLinha,
@@ -78,11 +84,15 @@ from models import (
     NomePayload,
     Pacote,
     PublishVersionPayload,
+    EquipeOpcao,
     Regra,
     RegraJDM,
+    RenameRulePayload,
     SalvarAcessosPayload,
     SaveRulePayload,
     UpdateEtiquetaPayload,
+    UpdatePackagePayload,
+    UpdateTeamPayload,
     Usuario,
 )
 from reports.erros import detalhe_github, erro_de_leitura, regra_citada
@@ -145,7 +155,7 @@ def token_da_requisicao() -> str:
 
 def montar_usuario_atual(ident: IdentidadeGithub) -> Usuario:
     dados = catalogo()
-    ativas = {equipe.nome for equipe in dados.equipes if equipe.ativa}
+    ativas = {equipe.id for equipe in dados.equipes if equipe.ativa}
     return montar_usuario(ident, read_access(dados.tree), ativas)
 
 
@@ -404,11 +414,11 @@ def catalogo() -> Catalogo:
     return _reload_from_github()
 
 
-def _pacote(dados: Catalogo, team_name: str, package_name: str) -> Pacote:
-    if not any(equipe.nome == team_name for equipe in dados.equipes):
+def _pacote(dados: Catalogo, team_id: str, package_id: str) -> Pacote:
+    if not any(equipe.id == team_id for equipe in dados.equipes):
         raise HTTPException(status_code=404, detail='Equipe não encontrada')
     for pacote in dados.pacotes:
-        if pacote.nome == package_name and pacote.equipe.nome == team_name:
+        if pacote.id == package_id and pacote.equipe.id == team_id:
             return pacote
     raise HTTPException(status_code=404, detail='Pacote não encontrado')
 
@@ -417,8 +427,8 @@ def _regras_do_pacote(regras: list[Regra], pacote: Pacote) -> list[Regra]:
     return [
         regra
         for regra in regras
-        if regra.pacote.nome == pacote.nome
-        and regra.pacote.equipe.nome == pacote.equipe.nome
+        if regra.pacote.id == pacote.id
+        and regra.pacote.equipe.id == pacote.equipe.id
     ]
 
 
@@ -428,7 +438,7 @@ def regras_da_versao(
     if is_head_version(versao):
         regras = _regras_do_pacote(dados.regras, pacote)
     else:
-        chave = (pacote.equipe.nome, pacote.nome, versao)
+        chave = (pacote.equipe.id, pacote.id, versao)
         with _cache_lock:
             regras = _historico.get(chave)
         if regras is None:
@@ -475,7 +485,7 @@ def _apply_cached_versions(dados: Catalogo) -> None:
         dados.versoes.clear()
         dados.versoes.update(versoes)
         for item in dados.pacotes:
-            atuais = versoes.get(item.nome) or []
+            atuais = versoes.get(item.id) or []
             item.latest_version = atuais[0] if atuais else ''
 
 
@@ -622,19 +632,18 @@ def get_teams():
 @app.get('/teams/{team_name}', response_model=list[Pacote])
 def get_packages(team_name: str):
     dados = catalogo()
-    if not any(equipe.nome == team_name for equipe in dados.equipes):
+    if not any(equipe.id == team_name for equipe in dados.equipes):
         raise HTTPException(status_code=404, detail='Equipe não encontrada')
     return [
-        pacote for pacote in dados.pacotes if pacote.equipe.nome == team_name
+        pacote for pacote in dados.pacotes if pacote.equipe.id == team_name
     ]
 
 
 @app.post('/teams/{team_name}/packages', response_model=Pacote)
 def post_package(team_name: str, payload: CreatePackagePayload):
-    nome = payload.nome.strip()
-    _run_write(
+    outcome = _run_write(
         team_name,
-        nome,
+        '',
         lambda dados: create_package_op(
             dados.tree,
             usuario_da_requisicao(),
@@ -643,7 +652,28 @@ def post_package(team_name: str, payload: CreatePackagePayload):
             payload.descricao,
         ),
     )
-    return _pacote(catalogo(), team_name, nome)
+    return _pacote(catalogo(), team_name, outcome.entity_id)
+
+
+@app.put('/teams/{team_name}/{package_name}', response_model=Pacote)
+def put_package(
+    team_name: str,
+    package_name: str,
+    payload: UpdatePackagePayload,
+):
+    _run_write(
+        team_name,
+        package_name,
+        lambda dados: update_package_op(
+            dados.tree,
+            usuario_da_requisicao(),
+            team_name,
+            package_name,
+            payload.nome,
+            payload.descricao,
+        ),
+    )
+    return _pacote(catalogo(), team_name, package_name)
 
 
 @app.get(
@@ -653,7 +683,7 @@ def post_package(team_name: str, payload: CreatePackagePayload):
 def get_package_versions(team_name: str, package_name: str):
     dados = catalogo()
     pacote = _pacote(dados, team_name, package_name)
-    em_cache = list(dados.versoes.get(pacote.nome, []))
+    em_cache = list(dados.versoes.get(pacote.id, []))
     _schedule_tag_refresh(dados)
     return em_cache
 
@@ -666,7 +696,7 @@ def get_changelog(team_name: str, package_name: str):
     dados = catalogo()
     pacote = _pacote(dados, team_name, package_name)
     try:
-        groups = grouped_changelog(dados.tree, team_name, pacote.nome)
+        groups = grouped_changelog(dados.tree, team_name, pacote.id)
     except GitHubError as exc:
         raise HTTPException(
             status_code=502, detail='Falha ao ler o histórico no GitHub.'
@@ -688,7 +718,7 @@ def get_pending_changes(team_name: str, package_name: str):
     dados = catalogo()
     pacote = _pacote(dados, team_name, package_name)
     try:
-        entries = pending_entries(dados.tree, team_name, pacote.nome)
+        entries = pending_entries(dados.tree, team_name, pacote.id)
     except GitHubError as exc:
         raise HTTPException(
             status_code=502, detail='Falha ao ler o histórico no GitHub.'
@@ -849,18 +879,26 @@ def _meta_da_versao(
     dados: Catalogo, pacote: Pacote, version: str
 ) -> dict[str, Any]:
     if is_head_version(version):
-        tree = dados.tree
-    else:
-        try:
-            tree = tree_at(dados.tree, f'{pacote.nome}/{version}')
-        except ValueError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except GitHubError as exc:
-            raise HTTPException(
-                status_code=502,
-                detail='Falha ao ler as etiquetas no GitHub.',
-            ) from exc
-    return read_package_meta(tree, pacote.equipe.nome, pacote.nome)
+        return read_package_meta(
+            dados.tree, pacote.equipe.id, pacote.id
+        )
+    try:
+        tag = tag_da_versao(pacote.id, version)
+        historico = tree_at(dados.tree, tag)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except GitHubError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail='Falha ao ler as etiquetas no GitHub.',
+        ) from exc
+    pasta = pasta_no_commit(historico, pacote.equipe.id, pacote.id)
+    if pasta is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f'Pacote {pacote.nome} ausente em {version}',
+        )
+    return read_package_meta_at(historico, f'{pasta}/_meta.json')
 
 
 @app.get(
@@ -999,6 +1037,31 @@ def save_rule(
             payload.jdm,
             payload.description,
             payload.importante,
+            _latest(dados, package_name),
+        ),
+    )
+    return MutationResult(version=outcome.new_tag or HEAD_VERSION)
+
+
+@app.put('/teams/{team_name}/{package_name}/{version}/rule/name')
+def rename_rule(
+    team_name: str,
+    package_name: str,
+    version: str,
+    payload: RenameRulePayload,
+    name: str = Query(..., min_length=1),
+):
+    _exigir_atual(version)
+    outcome = _run_write(
+        team_name,
+        package_name,
+        lambda dados: rename_rule_op(
+            dados.tree,
+            usuario_da_requisicao(),
+            team_name,
+            package_name,
+            name,
+            payload.nome,
             _latest(dados, package_name),
         ),
     )
@@ -1237,32 +1300,37 @@ def _exigir_admin() -> Usuario:
 def _resposta_acessos() -> AcessosResposta:
     times = auth.times_da_organizacao(token_da_requisicao())
     dados = catalogo()
-    ativas = sorted(equipe.nome for equipe in dados.equipes if equipe.ativa)
+    ativas = {
+        equipe.id: equipe.nome for equipe in dados.equipes if equipe.ativa
+    }
     acessos = read_access(dados.tree)
     linhas = [
         AcessoLinha(
             id=item.id,
             rotulo=item.rotulo,
             equipes=[
-                nome
-                for nome in acessos.get(str(item.id), [])
-                if nome in ativas
+                equipe_id
+                for equipe_id in acessos.get(str(item.id), [])
+                if equipe_id in ativas
             ],
         )
         for item in times
     ]
+    opcoes = [
+        EquipeOpcao(id=equipe_id, nome=nome)
+        for equipe_id, nome in sorted(ativas.items(), key=lambda item: item[1].casefold())
+    ]
     return AcessosResposta(
         organizacao=_org_ctx.get() or auth.login_da_organizacao(),
         linhas=linhas,
-        equipes_ativas=ativas,
+        equipes_ativas=opcoes,
     )
 
 
 @app.post('/teams', response_model=Equipe)
 def post_team(payload: CreateTeamPayload):
-    nome = payload.nome.strip()
-    _run_write(
-        nome,
+    outcome = _run_write(
+        '',
         '',
         lambda dados: create_team_op(
             dados.tree,
@@ -1272,7 +1340,30 @@ def post_team(payload: CreateTeamPayload):
         ),
     )
     equipe = next(
-        (item for item in catalogo().equipes if item.nome == nome), None
+        (item for item in catalogo().equipes if item.id == outcome.entity_id),
+        None,
+    )
+    if equipe is None:
+        raise HTTPException(status_code=404, detail='Equipe não encontrada')
+    return equipe
+
+
+@app.put('/teams/{team_name}', response_model=Equipe)
+def put_team(team_name: str, payload: UpdateTeamPayload):
+    _run_write(
+        team_name,
+        '',
+        lambda dados: update_team_op(
+            dados.tree,
+            usuario_da_requisicao(),
+            team_name,
+            payload.nome,
+            payload.descricao,
+        ),
+    )
+    equipe = next(
+        (item for item in catalogo().equipes if item.id == team_name),
+        None,
     )
     if equipe is None:
         raise HTTPException(status_code=404, detail='Equipe não encontrada')

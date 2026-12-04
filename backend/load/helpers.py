@@ -357,13 +357,35 @@ def remember_tag(name: str, sha: str) -> None:
     )
 
 
+def tag_da_versao(package: str, version: str) -> str:
+    """A tag é o id do pacote mais a versão: {id}/vX.Y.ZZ."""
+    return f'{package}/{version}'
+
+
+def pasta_no_commit(
+    historico: list[dict[str, Any]], team: str, package: str
+) -> str | None:
+    """Pasta rules/{equipe}/{pacote} naquele commit.
+
+    Os dois segmentos são ids e não mudam quando o nome visível muda.
+    """
+    pasta = f'rules/{team}/{package}'
+    caminhos = {str(item.get('path') or '') for item in historico}
+    if pasta in caminhos:
+        return pasta
+    prefixo = pasta + '/'
+    if any(caminho.startswith(prefixo) for caminho in caminhos):
+        return pasta
+    return None
+
+
 def versions_by_package(tree: list[dict[str, Any]]) -> dict[str, list[str]]:
     """Versões de cada pacote, da mais nova para a mais antiga.
 
-    A tag no Git é pacote/v1.2.3. Aqui a chave é o pacote e o valor é
+    A tag no Git é {id}/vX.Y.ZZ. A chave é o id do pacote e o valor é
     só o número, v1.2.3.
     """
-    grupos: dict[str, list[tuple[tuple[int, ...], str]]] = {}
+    grupos: dict[str, dict[str, tuple[int, ...]]] = {}
     for tag in _ensure_tags(tree):
         parsed = _parse_package_tag(tag['name'])
         if parsed is None:
@@ -372,10 +394,17 @@ def versions_by_package(tree: list[dict[str, Any]]) -> dict[str, list[str]]:
         chave = _version_key(versao)
         if chave is None:
             continue
-        grupos.setdefault(nome, []).append((chave, versao))
+        grupos.setdefault(nome, {}).setdefault(versao, chave)
     return {
-        nome: [versao for _, versao in sorted(itens, reverse=True)]
-        for nome, itens in grupos.items()
+        nome: [
+            versao
+            for versao, _chave in sorted(
+                destino.items(),
+                key=lambda item: item[1],
+                reverse=True,
+            )
+        ]
+        for nome, destino in grupos.items()
     }
 
 

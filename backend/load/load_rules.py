@@ -1,6 +1,14 @@
 from typing import Any
 
-from load.helpers import GITHUB_API, blob_json, parse_tag, tree_at, tree_item
+from load.helpers import (
+    GITHUB_API,
+    blob_json,
+    parse_tag,
+    pasta_no_commit,
+    tag_da_versao,
+    tree_at,
+    tree_item,
+)
 from load.load_tree import _owner_repo
 from models import Pacote, Regra
 
@@ -32,7 +40,7 @@ def _rules_from_tree(
     pacote_nome: str | None = None,
 ) -> list[Regra]:
     por_chave = {
-        (pacote.equipe.nome, pacote.nome): pacote for pacote in pacotes
+        (pacote.equipe.id, pacote.id): pacote for pacote in pacotes
     }
     inativos: dict[str, set[str]] = {}
     regras: list[Regra] = []
@@ -42,17 +50,13 @@ def _rules_from_tree(
         local = _rule_location(item['path'])
         if local is None:
             continue
-        equipe_nome, nome_pacote, nome = local
-        if pacote_nome is not None and nome_pacote != pacote_nome:
+        equipe_id, package_id, nome = local
+        if pacote_nome is not None and package_id != pacote_nome:
             continue
-        try:
-            pacote = por_chave[(equipe_nome, nome_pacote)]
-        except KeyError as exc:
-            raise ValueError(
-                f'Pacote {equipe_nome}/{nome_pacote} '
-                'ausente ao carregar regras'
-            ) from exc
-        meta_path = f'rules/{equipe_nome}/{nome_pacote}/_meta.json'
+        pacote = por_chave.get((equipe_id, package_id))
+        if pacote is None:
+            continue
+        meta_path = f'rules/{equipe_id}/{package_id}/_meta.json'
         if meta_path not in inativos:
             meta_item = tree_item(tree, meta_path)
             if meta_item is None:
@@ -78,6 +82,38 @@ def load_rules(
     return _rules_from_tree(tree, pacotes)
 
 
+def _rules_na_pasta(
+    historico: list[dict[str, Any]], pacote: Pacote, pasta: str
+) -> list[Regra]:
+    """Regras de uma pasta histórica, presas ao pacote com o nome atual."""
+    meta_item = tree_item(historico, f'{pasta}/_meta.json')
+    inativos: set[str] = set()
+    if meta_item is not None:
+        dados = blob_json(meta_item['url'])
+        if isinstance(dados, dict):
+            inativos = {str(item) for item in dados.get('inativo', [])}
+    prefixo = pasta + '/'
+    regras: list[Regra] = []
+    for item in historico:
+        if item.get('type') != 'blob':
+            continue
+        path = str(item.get('path') or '')
+        if not path.startswith(prefixo) or not path.endswith('.json'):
+            continue
+        if path.endswith('/_meta.json') or path.endswith('/changelog.json'):
+            continue
+        nome = path[len(prefixo) :].removesuffix('.json')
+        regras.append(
+            Regra(
+                nome=nome,
+                pacote=pacote,
+                ativa=nome not in inativos,
+                sha=item['sha'],
+            )
+        )
+    return regras
+
+
 def load_package_rules(
     tree: list[dict[str, Any]], pacote: Pacote, versao: str
 ) -> list[Regra]:
@@ -86,14 +122,15 @@ def load_package_rules(
     versao é o número da tag, no formato v1.2.3. Ao sair da tela e
     entrar de novo, a visualização volta para o resultado de load_rules.
     O nome da regra é o caminho relativo no pacote, incluindo subpastas.
+    A tag e a pasta usam o id da equipe e o id do pacote.
     """
-    tag = f'{pacote.nome}/{versao}'
+    tag = tag_da_versao(pacote.id, versao)
     parse_tag(tag)
     historico = tree_at(tree, tag)
-    pasta = f'rules/{pacote.equipe.nome}/{pacote.nome}'
-    if tree_item(historico, pasta) is None:
+    pasta = pasta_no_commit(historico, pacote.equipe.id, pacote.id)
+    if pasta is None:
         raise ValueError(f'Pacote {pacote.nome} ausente em {versao}')
-    return _rules_from_tree(historico, [pacote], pacote.nome)
+    return _rules_na_pasta(historico, pacote, pasta)
 
 
 def load_jdm_from_git(repo_url: str, regra: Regra) -> dict[str, Any]:

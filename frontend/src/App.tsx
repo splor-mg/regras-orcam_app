@@ -36,22 +36,22 @@ export default function App() {
       <Route element={<AuthGuard />}>
         <Route path="/" element={<Navigate to="/teams" replace />} />
         <Route path="/teams" element={<TeamsPage />} />
-        <Route path="/teams/:teamName" element={<PackagesPage />} />
-        <Route path="/teams/:teamName/:packageName" element={<PackageRedirect />} />
+        <Route path="/teams/:teamId" element={<PackagesPage />} />
+        <Route path="/teams/:teamId/:packageId" element={<PackageRedirect />} />
         <Route
-          path="/teams/:teamName/:packageName/:version"
+          path="/teams/:teamId/:packageId/:version"
           element={<RulesPage />}
         />
         <Route
-          path="/teams/:teamName/:packageName/:version/historico"
+          path="/teams/:teamId/:packageId/:version/historico"
           element={<ChangelogPage />}
         />
         <Route
-          path="/teams/:teamName/:packageName/:version/new/:mode"
+          path="/teams/:teamId/:packageId/:version/new/:mode"
           element={<EditorRoute />}
         />
         <Route
-          path="/teams/:teamName/:packageName/:version/r/:mode/*"
+          path="/teams/:teamId/:packageId/:version/r/:mode/*"
           element={<EditorRoute />}
         />
         <Route path="/reports" element={<ReportsPage />} />

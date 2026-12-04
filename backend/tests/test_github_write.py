@@ -62,3 +62,41 @@ def test_commit_grava_content_na_tree_e_reusa_head(monkeypatch):
     assert cached is not None
     assert cached['sha'] == 'newcommit'
     assert cached['tree']['sha'] == 'newtree'
+
+
+def test_commit_reusa_blob_existente_sem_reenviar_conteudo(monkeypatch):
+    helpers.clear_cached_head()
+    helpers.remember_head('headsha', 'treesha')
+    calls: list[dict] = []
+
+    def fake_request(url, method='GET', body=None):
+        calls.append(body)
+        if url.endswith('/git/trees'):
+            return {'sha': 'newtree'}
+        if url.endswith('/git/commits'):
+            return {'sha': 'newcommit', 'tree': {'sha': 'newtree'}}
+        if '/git/refs/heads/' in url:
+            return {'ref': 'refs/heads/main'}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(github_write, 'github_request', fake_request)
+    monkeypatch.setattr(
+        github_write, 'repo_api', lambda: 'https://api.github.com/repos/o/r'
+    )
+    monkeypatch.setattr(github_write, 'default_branch', lambda: 'main')
+
+    result = github_write.commit_files(
+        {
+            'rules/nova/a.json': github_write.BlobRef('abc123'),
+            'rules/velha/a.json': None,
+        },
+        'renomear',
+        'Ana',
+        'ana@x',
+    )
+    tree_body = next(body for body in calls if body and body.get('tree'))
+    by_path = {item['path']: item for item in tree_body['tree']}
+    assert by_path['rules/nova/a.json']['sha'] == 'abc123'
+    assert 'content' not in by_path['rules/nova/a.json']
+    assert by_path['rules/velha/a.json']['sha'] is None
+    assert result['blobs']['rules/nova/a.json'] == 'abc123'

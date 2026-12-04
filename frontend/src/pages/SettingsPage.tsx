@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useFetch } from '../hooks/useFetch'
 import { usePermissions } from '../hooks/usePermissions'
 import { paths } from '../paths'
+import type { EquipeOpcao } from '../types'
 import './SettingsPage.css'
 
 export function SettingsPage() {
@@ -175,14 +176,18 @@ function EquipeMultiSelect({
   selected,
   onChange,
 }: {
-  options: string[]
+  options: EquipeOpcao[]
   selected: string[]
-  onChange: (nomes: string[]) => void
+  onChange: (ids: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const todas = options.length > 0 && selected.length === options.length
-  const hint = selected.length ? selected.join(', ') : 'Nenhuma'
+  const hint = selected.length
+    ? selected
+        .map((id) => options.find((item) => item.id === id)?.nome ?? id)
+        .join(', ')
+    : 'Nenhuma'
 
   useEffect(() => {
     const fechar = (event: MouseEvent) => {
@@ -192,12 +197,16 @@ function EquipeMultiSelect({
     return () => window.removeEventListener('mousedown', fechar)
   }, [])
 
-  function alternar(nome: string) {
-    if (selected.includes(nome)) {
-      onChange(selected.filter((item) => item !== nome))
+  function alternar(id: string) {
+    if (selected.includes(id)) {
+      onChange(selected.filter((item) => item !== id))
       return
     }
-    onChange(options.filter((item) => item === nome || selected.includes(item)))
+    onChange(
+      options
+        .filter((item) => item.id === id || selected.includes(item.id))
+        .map((item) => item.id),
+    )
   }
 
   return (
@@ -221,18 +230,18 @@ function EquipeMultiSelect({
               type="checkbox"
               checked={todas}
               disabled={options.length === 0}
-              onChange={() => onChange(todas ? [] : [...options])}
+              onChange={() => onChange(todas ? [] : options.map((item) => item.id))}
             />
             Selecionar todas
           </label>
-          {options.map((nome) => (
-            <label key={nome} className="rule-picker-option">
+          {options.map((opcao) => (
+            <label key={opcao.id} className="rule-picker-option">
               <input
                 type="checkbox"
-                checked={selected.includes(nome)}
-                onChange={() => alternar(nome)}
+                checked={selected.includes(opcao.id)}
+                onChange={() => alternar(opcao.id)}
               />
-              {nome}
+              {opcao.nome}
             </label>
           ))}
         </div>

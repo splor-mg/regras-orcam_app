@@ -13,12 +13,14 @@ class Usuario(BaseModel):
 
 
 class Equipe(BaseModel):
+    id: str
     nome: str
     descricao: str
     ativa: bool
 
 
 class Pacote(BaseModel):
+    id: str
     nome: str
     descricao: str
     equipe: Equipe
@@ -98,16 +100,35 @@ class CreateTeamPayload(BaseModel):
     descricao: str = Field(default='', max_length=300)
 
 
+class UpdateTeamPayload(BaseModel):
+    nome: str
+    descricao: str = Field(default='', max_length=300)
+
+
+class UpdatePackagePayload(BaseModel):
+    nome: str
+    descricao: str = Field(default='', max_length=300)
+
+
+class RenameRulePayload(BaseModel):
+    nome: str
+
+
 class AcessoLinha(BaseModel):
     id: int
     rotulo: str = ''
     equipes: list[str] = Field(default_factory=list)
 
 
+class EquipeOpcao(BaseModel):
+    id: str
+    nome: str
+
+
 class AcessosResposta(BaseModel):
     organizacao: str
     linhas: list[AcessoLinha]
-    equipes_ativas: list[str]
+    equipes_ativas: list[EquipeOpcao]
 
 
 class SalvarAcessosPayload(BaseModel):

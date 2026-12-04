@@ -1,7 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useNavigate } from 'react-router'
+import { getTeams } from '../../api'
 import { useAuth } from '../../contexts/AuthContext'
 import { useUI } from '../../contexts/UIContext'
 import { paths } from '../../paths'
+import { catalogKeys } from '../../query/catalog'
 import { Logo } from '../Logo'
 import { IconHelp, IconLogout, IconMenu, IconSettings } from '../icons'
 import './AppHeader.css'
@@ -9,9 +12,17 @@ import './AppHeader.css'
 const SYSTEM_TITLE = 'Catálogo de regras'
 
 export function AppHeader() {
-  const { user, logout } = useAuth()
+  const { user, logout, token } = useAuth()
   const { toggleSidebar, confirm } = useUI()
   const navigate = useNavigate()
+  const teamsQuery = useQuery({
+    queryKey: catalogKeys.teams(token),
+    queryFn: ({ signal }) => getTeams({ signal, token }),
+    enabled: Boolean(user && !user.admin && user.equipes.length),
+  })
+  const equipes = (user?.equipes ?? [])
+    .map((id) => teamsQuery.data?.find((team) => team.id === id)?.nome)
+    .filter((nome): nome is string => Boolean(nome))
 
   async function handleLogout() {
     const ok = await confirm({
@@ -55,8 +66,8 @@ export function AppHeader() {
             <span>
               {user.admin
                 ? 'system admin'
-                : user.equipes.length
-                  ? user.equipes.join(', ')
+                : equipes.length
+                  ? equipes.join(', ')
                   : ''}
             </span>
           </div>

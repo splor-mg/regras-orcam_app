@@ -10,7 +10,7 @@ const DESCRIPTION_MAX = 300
 type CreatePackageModalProps = {
   teamName: string
   onCancel: () => void
-  onCreated: (nome: string) => void
+  onCreated: (id: string) => void
 }
 
 export function CreatePackageModal({
@@ -49,7 +49,7 @@ export function CreatePackageModal({
         { nome, descricao: newDescription.trim() },
         { token, user },
       )
-      onCreated(created.nome)
+      onCreated(created.id)
     } catch (error) {
       setBusy(false)
       setFormError(
