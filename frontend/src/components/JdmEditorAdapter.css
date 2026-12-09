@@ -1,7 +1,9 @@
 .jdm-editor-adapter {
-  flex: 1;
-  min-height: 560px;
-  height: calc(100svh - 220px);
+  flex: none;
+  align-self: stretch;
+  min-width: 0;
+  height: calc(100svh - 120px);
+  min-height: 640px;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -12,7 +14,44 @@
 .jdm-editor-adapter .go-decision-graph,
 .jdm-editor-adapter > div {
   height: 100%;
-  min-height: 560px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.jdm-editor-adapter .grl-dg__content,
+.jdm-editor-adapter .grl-dg__graph,
+.jdm-editor-adapter .tab-content {
+  min-width: 0;
+  min-height: 0;
+}
+
+.jdm-editor-adapter .tab-content.active:has(> .grl-dt) {
+  overflow: hidden;
+}
+
+.jdm-editor-adapter .grl-dt__command-bar {
+  flex-shrink: 0;
+}
+
+.jdm-editor-adapter .grl-dt {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* A biblioteca limita a tabela com max-height: 100% no elemento que também
+   contém a barra de comandos, então a rolagem horizontal acaba no fim do
+   conteúdo. O container passa a ocupar só o espaço visível e rola nos dois eixos. */
+.jdm-editor-adapter .grl-dt__container {
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: auto;
+  min-height: 0;
+  min-width: 0;
+  max-height: none !important;
+  overflow: auto !important;
 }
 
 .decision-node-field {
