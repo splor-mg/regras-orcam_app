@@ -1,4 +1,5 @@
 import { patchDecisionTableLabel } from './decisionTableLabel.mjs'
+import { patchSchemaHints } from './schemaHints.mjs'
 
 const READ_SHEETS = `Rr = async (e, n) => {
   const { Workbook: t } = br, a = await new t().xlsx.load(e), d = [];
@@ -190,8 +191,9 @@ export function patchExcelImport(code) {
 function patchJdmEditor(code) {
   const excel = patchExcelImport(code)
   const labeled = patchDecisionTableLabel(excel ?? code)
-  if (excel == null && labeled == null) return null
-  return labeled ?? excel
+  const hinted = patchSchemaHints(labeled ?? excel ?? code)
+  if (excel == null && labeled == null && hinted == null) return null
+  return hinted ?? labeled ?? excel
 }
 
 export function excelImportErrors() {
