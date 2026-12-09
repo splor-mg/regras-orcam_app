@@ -33,6 +33,7 @@ const JdmEditorAdapter = lazy(() =>
 
 const EMPTY_JDM: Record<string, unknown> = { nodes: [], edges: [] }
 const RULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+const DESCRIPTION_MAX = 300
 
 export function RuleEditorPage() {
   const {
@@ -79,20 +80,26 @@ export function RuleEditorPage() {
       : null,
   )
   const [newName, setNewName] = useState('')
+  const [ruleDescription, setRuleDescription] = useState('')
   const [packageRuleKeys, setPackageRuleKeys] = useState<string[]>([])
   const [saveMessage, setSaveMessage] = useState('')
   const [renaming, setRenaming] = useState(false)
 
   useEffect(() => {
-    if (isNew) return
+    if (isNew) {
+      setRuleDescription('')
+      return
+    }
 
     const controller = new AbortController()
     const key = requestKey
+    setRuleDescription('')
     getRuleJdm(teamName, packageName, version, ruleName, {
       signal: controller.signal,
       token,
     })
       .then((data) => {
+        setRuleDescription(data.regra.descricao || '')
         setSnapshot({
           key,
           jdm: data.jdm,
@@ -150,6 +157,29 @@ export function RuleEditorPage() {
       ? snapshot.jdm
       : null
   const message = snapshot?.key === requestKey ? snapshot.message : ''
+  const descricaoAtual =
+    isNew || snapshot?.key === requestKey ? ruleDescription : ''
+  const versionText =
+    version === CURRENT_VERSION
+      ? 'versão atual (aguardando release)'
+      : `versão ${version}`
+  const contextLine = `${pacoteAtual?.nome || 'Pacote'} · ${versionText} · ${
+    currentMode === 'view' ? 'visualização' : 'edição'
+  }`
+  const descriptionEditor = (
+    <label className="field rule-description-field">
+      Descrição
+      <textarea
+        value={ruleDescription}
+        onChange={(event) =>
+          setRuleDescription(event.target.value.slice(0, DESCRIPTION_MAX))
+        }
+        maxLength={DESCRIPTION_MAX}
+        rows={3}
+      />
+      <span className="field-hint">campo opcional</span>
+    </label>
+  )
 
   if (currentMode === 'edit' && packagesQuery.isPending) {
     return (
@@ -190,6 +220,10 @@ export function RuleEditorPage() {
   }
 
   async function handleSave() {
+    if (!isNew && (status !== 'ready' || !jdm)) {
+      setSaveMessage('Aguarde o carregamento da regra.')
+      return
+    }
     if (isNew) {
       const nome = newName.trim()
       if (!RULE_NAME.test(nome)) {
@@ -228,6 +262,7 @@ export function RuleEditorPage() {
               nome,
               jdm: payload,
               description: prompt.value,
+              descricao: ruleDescription.trim(),
             },
             { token, user },
           )
@@ -241,6 +276,7 @@ export function RuleEditorPage() {
               jdm: payload,
               description: prompt.value,
               importante: prompt.checked,
+              descricao: ruleDescription.trim(),
             },
             { token, user },
           )
@@ -256,7 +292,17 @@ export function RuleEditorPage() {
     <PageShell wide>
       <PageHeader
         title={isNew ? 'Nova regra' : ruleName}
-        subtitle={`${pacoteAtual?.nome || 'Pacote'} · ${version === CURRENT_VERSION ? 'versão atual (aguardando release)' : `versão ${version}`}${currentMode === 'view' ? ' · visualização' : ' · edição'}`}
+        subtitle={
+          <>
+            {currentMode === 'view' && descricaoAtual ? (
+              <span className="package-description">{descricaoAtual}</span>
+            ) : null}
+            {currentMode === 'edit' && !isNew && status === 'ready'
+              ? descriptionEditor
+              : null}
+            <span>{contextLine}</span>
+          </>
+        }
         onBack={() => void handleBack()}
         titleAction={
           currentMode === 'edit' && !isNew && status !== 'error' ? (
@@ -282,7 +328,7 @@ export function RuleEditorPage() {
         }
       />
       {isNew && currentMode === 'edit' ? (
-        <>
+        <div className="rule-create-fields">
           <label className="field">
             Nome da regra
             <input
@@ -291,7 +337,8 @@ export function RuleEditorPage() {
               placeholder="ex: is_asps_rec"
             />
           </label>
-        </>
+          {descriptionEditor}
+        </div>
       ) : null}
       {isNew && fullNewKey ? (
         <p className="rule-key-hint">

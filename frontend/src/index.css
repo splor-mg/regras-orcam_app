@@ -323,6 +323,12 @@ select {
   text-decoration: underline;
 }
 
+.rule-create-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .rule-key-hint {
   margin: 0;
   max-width: 720px;

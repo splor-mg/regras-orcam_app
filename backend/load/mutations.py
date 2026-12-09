@@ -223,7 +223,24 @@ def read_changelog(tree: list[dict[str, Any]], team: str, package: str) -> list[
 
 
 def _empty_package_meta() -> dict[str, Any]:
-    return {'etiqueta_cor': {}, 'etiqueta_regra': {}}
+    return {
+        'etiqueta_cor': {},
+        'etiqueta_regra': {},
+        'descricao_regra': {},
+    }
+
+
+def _descricoes_regra(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    saida: dict[str, str] = {}
+    for nome, texto in raw.items():
+        if not isinstance(nome, str) or not nome:
+            continue
+        descricao = str(texto or '').strip()
+        if descricao:
+            saida[nome] = descricao
+    return saida
 
 
 def read_package_meta_at(
@@ -244,6 +261,7 @@ def read_package_meta_at(
             str(regra): str(etiqueta)
             for regra, etiqueta in atribuicoes.items()
         },
+        'descricao_regra': _descricoes_regra(raw.get('descricao_regra')),
     }
 
 
@@ -257,7 +275,31 @@ def _meta_document(meta: dict[str, Any]) -> dict[str, Any]:
     return {
         'etiqueta_cor': dict(meta['etiqueta_cor']),
         'etiqueta_regra': dict(meta['etiqueta_regra']),
+        'descricao_regra': dict(meta['descricao_regra']),
     }
+
+
+def _validar_descricao_regra(texto: str) -> str:
+    descricao = texto.strip()
+    if len(descricao) > DESCRIPTION_MAX:
+        raise AppError(
+            400, 'A descrição pode ter no máximo 300 caracteres.'
+        )
+    return descricao
+
+
+def _aplicar_descricao(
+    meta: dict[str, Any], nome: str, descricao: str
+) -> bool:
+    descricoes: dict[str, str] = meta['descricao_regra']
+    atual = descricoes.get(nome, '')
+    if descricao == atual:
+        return False
+    if descricao:
+        descricoes[nome] = descricao
+    else:
+        descricoes.pop(nome, None)
+    return True
 
 
 def _validar_nome_etiqueta(
@@ -662,6 +704,7 @@ def create_rule(
     jdm: dict[str, Any],
     description: str,
     latest: str | None,
+    descricao: str = '',
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     if not nome or nome != nome.strip() or '/' in nome:
@@ -674,12 +717,19 @@ def create_rule(
             f'O nome {nome} já existe neste pacote. '
             'Um pacote não pode ter regras com o mesmo nome.',
         )
-    content = dumps_json(jdm)
+    files: dict[str, str | BlobRef | None] = {path: dumps_json(jdm)}
+    texto = _validar_descricao_regra(descricao)
+    if texto:
+        meta = read_package_meta(tree, team, package)
+        meta['descricao_regra'][nome] = texto
+        files[package_meta_path(team, package)] = dumps_json(
+            _meta_document(meta)
+        )
     return _commit_and_log(
         tree,
         team,
         package,
-        {path: content},
+        files,
         {
             'date': _today(),
             'author': actor.nome,
@@ -704,16 +754,25 @@ def save_rule(
     description: str,
     importante: bool,
     latest: str | None,
+    descricao: str | None = None,
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     path = rule_file_path(team, package, nome)
     if tree_item(tree, path) is None:
         raise AppError(404, 'Regra não encontrada')
+    files: dict[str, str | BlobRef | None] = {path: dumps_json(jdm)}
+    if descricao is not None:
+        texto = _validar_descricao_regra(descricao)
+        meta = read_package_meta(tree, team, package)
+        if _aplicar_descricao(meta, nome, texto):
+            files[package_meta_path(team, package)] = dumps_json(
+                _meta_document(meta)
+            )
     return _commit_and_log(
         tree,
         team,
         package,
-        {path: dumps_json(jdm)},
+        files,
         {
             'date': _today(),
             'author': actor.nome,
@@ -746,10 +805,17 @@ def delete_rule(
         raise AppError(409, _mensagem_exclusao_bloqueada(nome, chamadas))
     meta = read_package_meta(tree, team, package)
     files: dict[str, str | BlobRef | None] = {src: None}
+    alterou_meta = False
     if nome in meta['etiqueta_regra']:
         del meta['etiqueta_regra'][nome]
-        meta_path = package_meta_path(team, package)
-        files[meta_path] = dumps_json(_meta_document(meta))
+        alterou_meta = True
+    if nome in meta['descricao_regra']:
+        del meta['descricao_regra'][nome]
+        alterou_meta = True
+    if alterou_meta:
+        files[package_meta_path(team, package)] = dumps_json(
+            _meta_document(meta)
+        )
     return _commit_and_log(
         tree,
         team,
@@ -809,8 +875,14 @@ def rename_rule(
     else:
         mudancas[dst] = BlobRef(sha_src)
     mudancas[src] = None
+    alterou_meta = False
     if nome in meta['etiqueta_regra']:
         meta['etiqueta_regra'][novo] = meta['etiqueta_regra'].pop(nome)
+        alterou_meta = True
+    if nome in meta['descricao_regra']:
+        meta['descricao_regra'][novo] = meta['descricao_regra'].pop(nome)
+        alterou_meta = True
+    if alterou_meta:
         mudancas[package_meta_path(team, package)] = dumps_json(
             _meta_document(meta)
         )

@@ -61,7 +61,7 @@ export function PageHeader({
           </div>
           {titleAside}
         </div>
-        {subtitle ? <p className="page-header-subtitle">{subtitle}</p> : null}
+        {subtitle ? <div className="page-header-subtitle">{subtitle}</div> : null}
       </div>
     </header>
   )

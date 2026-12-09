@@ -40,6 +40,7 @@ export interface Pacote {
   equipe: Equipe
   ativa: boolean
   latest_version: string
+  source_url: string
 }
 
 export interface Regra {
@@ -47,6 +48,7 @@ export interface Regra {
   pacote: Pacote
   ativa: boolean
   sha: string
+  descricao: string
 }
 
 export interface RegraJDM {

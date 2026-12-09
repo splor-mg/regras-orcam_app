@@ -7,6 +7,7 @@ from load.helpers import (
     pasta_no_commit,
     tag_da_versao,
     tree_at,
+    tree_json,
 )
 from load.load_tree import _owner_repo
 from models import Pacote, Regra
@@ -14,6 +15,23 @@ from models import Pacote, Regra
 
 def basename_of(nome: str) -> str:
     return nome.rsplit('/', 1)[-1]
+
+
+def descricoes_do_pacote(
+    tree: list[dict[str, Any]], meta_path: str
+) -> dict[str, str]:
+    raw = tree_json(tree, meta_path)
+    if not isinstance(raw, dict):
+        return {}
+    descricoes = raw.get('descricao_regra')
+    if not isinstance(descricoes, dict):
+        return {}
+    saida: dict[str, str] = {}
+    for nome, texto in descricoes.items():
+        descricao = str(texto or '').strip()
+        if descricao:
+            saida[str(nome)] = descricao
+    return saida
 
 
 def _rule_location(path: str) -> tuple[str, str, str] | None:
@@ -38,9 +56,8 @@ def _rules_from_tree(
     pacotes: list[Pacote],
     pacote_nome: str | None = None,
 ) -> list[Regra]:
-    por_chave = {
-        (pacote.equipe.id, pacote.id): pacote for pacote in pacotes
-    }
+    por_chave = {(pacote.equipe.id, pacote.id): pacote for pacote in pacotes}
+    descricoes: dict[tuple[str, str], dict[str, str]] = {}
     regras: list[Regra] = []
     for item in tree:
         if item['type'] != 'blob':
@@ -54,12 +71,18 @@ def _rules_from_tree(
         pacote = por_chave.get((equipe_id, package_id))
         if pacote is None:
             continue
+        chave = (equipe_id, package_id)
+        if chave not in descricoes:
+            descricoes[chave] = descricoes_do_pacote(
+                tree, f'rules/{equipe_id}/{package_id}/_meta.json'
+            )
         regras.append(
             Regra(
                 nome=nome,
                 pacote=pacote,
                 ativa=True,
                 sha=item['sha'],
+                descricao=descricoes[chave].get(nome, ''),
             )
         )
     return regras
@@ -77,6 +100,7 @@ def _rules_na_pasta(
 ) -> list[Regra]:
     """Regras de uma pasta histórica, presas ao pacote com o nome atual."""
     prefixo = pasta + '/'
+    descricoes = descricoes_do_pacote(historico, f'{pasta}/_meta.json')
     regras: list[Regra] = []
     for item in historico:
         if item.get('type') != 'blob':
@@ -93,6 +117,7 @@ def _rules_na_pasta(
                 pacote=pacote,
                 ativa=True,
                 sha=item['sha'],
+                descricao=descricoes.get(nome, ''),
             )
         )
     return regras

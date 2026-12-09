@@ -27,6 +27,7 @@ def test_meta_sem_etiquetas_ganha_dicionarios_vazios():
     assert meta == {
         'etiqueta_cor': {},
         'etiqueta_regra': {},
+        'descricao_regra': {},
     }
 
 

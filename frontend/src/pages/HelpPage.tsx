@@ -37,6 +37,7 @@ const SECTIONS: HelpSection[] = [
       'Quem faz parte da equipe, e também o administrador do sistema, pode criar um pacote em "Criar novo pacote". Desativar um pacote tira ele da lista principal e o deixa congelado: as regras e o histórico continuam visíveis, mas não é possível criar ou editar regras, alterar etiquetas, publicar versão ou gerar relatório até reativá-lo. O interruptor de inativos mostra esses pacotes de novo. Se o pacote ainda não tiver regras, a desativação apaga a pasta no repositório.',
       '"Gerar relatório" produz um PDF de uma ou mais regras do pacote na versão escolhida. O ano começa em Todos; escolhendo um ano, de 2002 até o ano corrente, o PDF mostra só a regra vigente nele. O mesmo caminho existe na página de relatórios, acessível a partir desses botões.',
       'Em "Visualizar Histórico" dá para pesquisar alterações por data, autor, descrição ou versão. Com permissão de edição na versão atual (aguardando release), "Gerar Nova Versão" publica o que está em andamento e passa a aparecer como uma versão numerada.',
+      'Abaixo do nome do pacote fica a descrição. O botão de link ao lado do nome, com a dica "ver link", mostra o endereço da pasta desse pacote no GitHub. Esse endereço é o source usado no zendt para aplicar as regras.',
     ],
     links: [],
   },
@@ -57,7 +58,7 @@ const SECTIONS: HelpSection[] = [
     paragraphs: [
       'O editor desenha a regra como um grafo JDM, o formato usado pelo GoRules. Arraste um nó da paleta para a tela e ligue a saída de um nó à entrada de outro. O fluxo segue da esquerda para a direita: um nó de entrada, nós de processamento e, se fizer sentido, um nó de saída.',
       'Tabelas de decisão servem para várias condições e resultados. Expressões calculam ou reorganizam dados. Funções entram quando a lógica não cabe numa tabela. O nó decision deste catálogo aponta para outra regra do mesmo pacote; a chave mostrada acima do editor é o nome usado nessa referência.',
-      '"Salvar" grava o desenho na versão atual (aguardando release). Para olhar a regra sem alterar, abra-a em visualização. Os tutoriais abaixo são do GoRules e explicam o editor, a linguagem das expressões e alguns modelos prontos.',
+      '"Salvar" grava o desenho na versão atual (aguardando release). Para olhar a regra sem alterar, abra-a em visualização. A descrição da regra é opcional: no formulário de criação o campo traz a indicação "campo opcional", e na página da regra ela aparece logo abaixo do nome. No modo de edição esse texto pode ser alterado. Os tutoriais abaixo são do GoRules e explicam o editor, a linguagem das expressões e alguns modelos prontos.',
     ],
     links: [
       {

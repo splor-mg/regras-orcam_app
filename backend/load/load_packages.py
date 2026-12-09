@@ -1,7 +1,32 @@
+import urllib.parse
 from typing import Any
 
-from load.helpers import blob_json, latest_versions, tree_item
+from config import get_settings
+from load.helpers import (
+    blob_json,
+    cached_default_branch,
+    latest_versions,
+    tree_item,
+)
+from load.load_tree import _owner_repo
 from models import Equipe, Pacote
+
+
+def link_zendt(team_id: str, package_id: str) -> str:
+    """URL da pasta do pacote, no formato de source do zendt."""
+    branch = cached_default_branch()
+    if not branch:
+        return ''
+    try:
+        owner, repo = _owner_repo(get_settings().source_repo)
+    except (KeyError, ValueError):
+        return ''
+    ref = urllib.parse.quote(branch, safe='')
+    equipe = urllib.parse.quote(team_id, safe='')
+    pacote = urllib.parse.quote(package_id, safe='')
+    return (
+        f'https://github.com/{owner}/{repo}/tree/{ref}/rules/{equipe}/{pacote}'
+    )
 
 
 def load_packages(
@@ -40,6 +65,7 @@ def load_packages(
                     equipe=equipe,
                     ativa=info.get('status') == 'ativo',
                     latest_version=versoes.get(package_id, ''),
+                    source_url=link_zendt(equipe.id, package_id),
                 )
             )
     return pacotes

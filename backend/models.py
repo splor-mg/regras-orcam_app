@@ -26,6 +26,7 @@ class Pacote(BaseModel):
     equipe: Equipe
     ativa: bool
     latest_version: str
+    source_url: str = ''
 
 
 class Regra(BaseModel):
@@ -33,6 +34,7 @@ class Regra(BaseModel):
     pacote: Pacote
     ativa: bool
     sha: str
+    descricao: str = ''
 
 
 class RegraJDM(BaseModel):
@@ -49,12 +51,14 @@ class CreateRulePayload(BaseModel):
     nome: str
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
+    descricao: str = Field(default='', max_length=300)
 
 
 class SaveRulePayload(BaseModel):
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
     importante: bool = False
+    descricao: str | None = Field(default=None, max_length=300)
 
 
 class PublishVersionPayload(BaseModel):

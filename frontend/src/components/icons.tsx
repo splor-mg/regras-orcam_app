@@ -170,6 +170,15 @@ export function IconFolder(props: IconProps) {
   )
 }
 
+export function IconLink(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M10 13a5 5 0 0 0 7.54.54l2.96-2.96a5 5 0 0 0-7.07-7.07L11.5 5.44" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54L3.5 13.42a5 5 0 0 0 7.07 7.07L12.5 18.56" />
+    </Svg>
+  )
+}
+
 export function IconHistory(props: IconProps) {
   return (
     <Svg {...props}>

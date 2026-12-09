@@ -17,6 +17,7 @@ import {
   IconFlag,
   IconFolder,
   IconHistory,
+  IconLink,
   IconPencil,
   IconPlus,
   IconReport,
@@ -70,6 +71,7 @@ export function RulesPage() {
   const filters = filtersFromState(location.state)
   const queryClient = useQueryClient()
   const [etiquetaTarget, setEtiquetaTarget] = useState<string | undefined>(undefined)
+  const [showSource, setShowSource] = useState(false)
   const catalogReady = Boolean(teamId && packageId && version)
 
   function patchParams(mutate: (params: URLSearchParams) => void) {
@@ -148,6 +150,10 @@ export function RulesPage() {
     etiquetaNames.length === 0
 
   useEffect(() => {
+    setShowSource(false)
+  }, [packageId])
+
+  useEffect(() => {
     if (status !== 'ready' || !openEtiqueta) return
     if (!etiquetas.etiqueta_cor[openEtiqueta]) {
       patchParams((params) => params.delete('etiqueta'))
@@ -199,10 +205,22 @@ export function RulesPage() {
   }
 
   const title = openEtiqueta || pkg?.nome || 'Pacote'
-  const versionLabel =
-    version === CURRENT_VERSION
-      ? 'versão atual (aguardando release)'
-      : `versão ${version}`
+  const sourceVisible = showSource && !openEtiqueta && Boolean(pkg?.source_url)
+  const packageSubtitle = pkg?.descricao || sourceVisible ? (
+    <>
+      {pkg?.descricao ? (
+        <span className="package-description">{pkg.descricao}</span>
+      ) : null}
+      {sourceVisible && pkg?.source_url ? (
+        <span className="package-source">
+          Link para aplicação das regras:{' '}
+          <a href={pkg.source_url} target="_blank" rel="noreferrer">
+            <code>{pkg.source_url}</code>
+          </a>
+        </span>
+      ) : null}
+    </>
+  ) : undefined
   const canMutate = isHead && pkg?.ativa === true && pkg.equipe.ativa
   const showFolders = view === 'pastas' && !openEtiqueta
 
@@ -248,8 +266,21 @@ export function RulesPage() {
     <PageShell compact>
       <PageHeader
         title={title}
-        subtitle={[pkg?.descricao, versionLabel].filter(Boolean).join(' · ')}
+        subtitle={packageSubtitle}
         onBack={goBack}
+        titleAction={
+          pkg?.source_url && !openEtiqueta ? (
+            <button
+              type="button"
+              aria-label="ver link"
+              title="ver link"
+              aria-expanded={showSource}
+              onClick={() => setShowSource((open) => !open)}
+            >
+              <IconLink size={16} />
+            </button>
+          ) : null
+        }
         singleLineControls
         titleAside={
           <div className="view-switch" role="group" aria-label="Visualização das regras">

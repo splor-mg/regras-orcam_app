@@ -991,6 +991,7 @@ def save_rule(
             payload.description,
             payload.importante,
             _latest(dados, package_name),
+            payload.descricao,
         ),
     )
     return MutationResult(version=outcome.new_tag or HEAD_VERSION)
@@ -1047,6 +1048,7 @@ def create_rule(
             payload.jdm,
             payload.description,
             _latest(dados, package_name),
+            payload.descricao,
         ),
     )
     dados = catalogo()
