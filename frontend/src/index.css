@@ -300,6 +300,11 @@ select {
   color: var(--color-danger);
 }
 
+.ant-message,
+.ant-notification {
+  z-index: 4000 !important;
+}
+
 .folder-trail {
   display: flex;
   flex-wrap: wrap;
