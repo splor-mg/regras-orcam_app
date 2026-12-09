@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import {
   ApiError,
@@ -84,6 +84,29 @@ export function RuleEditorPage() {
   const [packageRuleKeys, setPackageRuleKeys] = useState<string[]>([])
   const [saveMessage, setSaveMessage] = useState('')
   const [renaming, setRenaming] = useState(false)
+  const [editingDescription, setEditingDescription] = useState(false)
+  const descriptionInputRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    setEditingDescription(false)
+  }, [currentMode, requestKey])
+
+  useEffect(() => {
+    if (!editingDescription) return
+    const input = descriptionInputRef.current
+    if (!input) return
+    input.focus()
+    const end = input.value.length
+    input.setSelectionRange(end, end)
+
+    function handlePointerDown(event: MouseEvent) {
+      if (event.target instanceof Node && input.contains(event.target)) return
+      setEditingDescription(false)
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [editingDescription])
 
   useEffect(() => {
     if (isNew) {
@@ -140,11 +163,6 @@ export function RuleEditorPage() {
     return () => controller.abort()
   }, [packageName, teamName, token, version])
 
-  const fullNewKey = useMemo(() => {
-    const nome = newName.trim()
-    return RULE_NAME.test(nome) ? nome : ''
-  }, [newName])
-
   const status =
     isNew || (snapshot && snapshot.key === requestKey)
       ? snapshot?.error
@@ -163,22 +181,52 @@ export function RuleEditorPage() {
     version === CURRENT_VERSION
       ? 'versão atual (aguardando release)'
       : `versão ${version}`
-  const contextLine = `${pacoteAtual?.nome || 'Pacote'} · ${versionText} · ${
-    currentMode === 'view' ? 'visualização' : 'edição'
-  }`
-  const descriptionEditor = (
+  const contextLine = `${pacoteAtual?.nome || 'Pacote'} · ${versionText} · edição`
+  function updateDescription(value: string) {
+    setRuleDescription(value.slice(0, DESCRIPTION_MAX))
+  }
+
+  const descriptionCreateField = (
     <label className="field rule-description-field">
       Descrição
       <textarea
         value={ruleDescription}
-        onChange={(event) =>
-          setRuleDescription(event.target.value.slice(0, DESCRIPTION_MAX))
-        }
+        onChange={(event) => updateDescription(event.target.value)}
         maxLength={DESCRIPTION_MAX}
         rows={3}
+        placeholder="campo opcional"
       />
-      <span className="field-hint">campo opcional</span>
     </label>
+  )
+  const descriptionText = ruleDescription.trim()
+  const descriptionEditor = editingDescription ? (
+    <textarea
+      ref={descriptionInputRef}
+      className="rule-description-input"
+      value={ruleDescription}
+      onChange={(event) => updateDescription(event.target.value)}
+      onBlur={() => setEditingDescription(false)}
+      maxLength={DESCRIPTION_MAX}
+      rows={3}
+      aria-label="Descrição"
+      placeholder="Regra sem descrição"
+    />
+  ) : (
+    <div className="rule-description-line">
+      {descriptionText ? (
+        <span className="rule-description-text">{ruleDescription}</span>
+      ) : (
+        <span className="rule-description-placeholder">Regra sem descrição</span>
+      )}
+      <button
+        type="button"
+        className="rule-description-edit"
+        aria-label="Editar descrição"
+        onClick={() => setEditingDescription(true)}
+      >
+        <IconRename size={14} />
+      </button>
+    </div>
   )
 
   if (currentMode === 'edit' && packagesQuery.isPending) {
@@ -246,7 +294,7 @@ export function RuleEditorPage() {
         ? 'Descreva em poucas palavras o motivo de criação da regra'
         : 'Descreva em poucas palavras a edição realizada e sua motivação',
       confirmLabel: 'Confirmar salvamento',
-      promptLabel: 'Descrição',
+      promptLabel: '',
       promptRequired: true,
       checkboxLabel: isNew
         ? undefined
@@ -293,15 +341,17 @@ export function RuleEditorPage() {
       <PageHeader
         title={isNew ? 'Nova regra' : ruleName}
         subtitle={
-          <>
-            {currentMode === 'view' && descricaoAtual ? (
+          currentMode === 'view' ? (
+            descricaoAtual ? (
               <span className="package-description">{descricaoAtual}</span>
-            ) : null}
-            {currentMode === 'edit' && !isNew && status === 'ready'
-              ? descriptionEditor
-              : null}
+            ) : null
+          ) : currentMode === 'edit' && !isNew ? (
+            status === 'ready' ? (
+              descriptionEditor
+            ) : null
+          ) : (
             <span>{contextLine}</span>
-          </>
+          )
         }
         onBack={() => void handleBack()}
         titleAction={
@@ -337,18 +387,8 @@ export function RuleEditorPage() {
               placeholder="ex: is_asps_rec"
             />
           </label>
-          {descriptionEditor}
+          {descriptionCreateField}
         </div>
-      ) : null}
-      {isNew && fullNewKey ? (
-        <p className="rule-key-hint">
-          Chave para decision node: <code>{fullNewKey}</code>
-        </p>
-      ) : null}
-      {!isNew ? (
-        <p className="rule-key-hint">
-          Chave para decision node: <code>{ruleName}</code>
-        </p>
       ) : null}
       {status === 'loading' ? <p className="page-status">Carregando editor…</p> : null}
       {status === 'error' ? (

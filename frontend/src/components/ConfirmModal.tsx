@@ -129,15 +129,16 @@ export function ConfirmModal({
                 </table>
               </div>
             ) : null}
-            {promptLabel ? (
+            {promptLabel != null ? (
               <label className="field modal-field">
-                {promptLabel}
+                {promptLabel ? promptLabel : null}
                 <textarea
                   value={value}
                   onChange={(event) => setValue(event.target.value)}
                   placeholder={promptPlaceholder}
                   rows={3}
                   required={promptRequired}
+                  aria-label={promptLabel || 'Motivo da alteração'}
                 />
               </label>
             ) : null}

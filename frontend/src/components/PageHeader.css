@@ -124,6 +124,65 @@
   max-width: 520px;
 }
 
+.rule-description-field textarea {
+  font: inherit;
+}
+
+.rule-description-field textarea::placeholder,
+.rule-description-input::placeholder {
+  font-style: italic;
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.rule-description-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 720px;
+}
+
+.rule-description-text,
+.rule-description-placeholder {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-top: 3px;
+}
+
+.rule-description-placeholder {
+  font-style: italic;
+}
+
+.rule-description-edit {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.rule-description-edit:hover {
+  border-color: var(--color-primary);
+  background: var(--brand-primary-soft);
+}
+
+.rule-description-input {
+  width: min(520px, 100%);
+  min-height: 88px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
 .page-status {
   margin: 0;
 }

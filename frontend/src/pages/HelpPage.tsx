@@ -57,8 +57,8 @@ const SECTIONS: HelpSection[] = [
     summary: 'O editor visual e os tutoriais do GoRules.',
     paragraphs: [
       'O editor desenha a regra como um grafo JDM, o formato usado pelo GoRules. Arraste um nó da paleta para a tela e ligue a saída de um nó à entrada de outro. O fluxo segue da esquerda para a direita: um nó de entrada, nós de processamento e, se fizer sentido, um nó de saída.',
-      'Tabelas de decisão servem para várias condições e resultados. Expressões calculam ou reorganizam dados. Funções entram quando a lógica não cabe numa tabela. O nó decision deste catálogo aponta para outra regra do mesmo pacote; a chave mostrada acima do editor é o nome usado nessa referência.',
-      '"Salvar" grava o desenho na versão atual (aguardando release). Para olhar a regra sem alterar, abra-a em visualização. A descrição da regra é opcional: no formulário de criação o campo traz a indicação "campo opcional", e na página da regra ela aparece logo abaixo do nome. No modo de edição esse texto pode ser alterado. Os tutoriais abaixo são do GoRules e explicam o editor, a linguagem das expressões e alguns modelos prontos.',
+      'Tabelas de decisão servem para várias condições e resultados. Expressões calculam ou reorganizam dados. Funções entram quando a lógica não cabe numa tabela. O nó decision deste catálogo aponta para outra regra do mesmo pacote; a referência usa o nome dessa regra.',
+      '"Salvar" grava o desenho na versão atual (aguardando release). Para olhar a regra sem alterar, abra-a em visualização. A descrição da regra é opcional: na criação, "campo opcional" aparece dentro da caixa enquanto ela estiver vazia. Na página da regra, o texto fica logo abaixo do nome. No modo de edição, o lápis ao lado abre a caixa; um clique fora a fecha, e "Salvar" grava a alteração. Sem descrição, a edição mostra "Regra sem descrição" e a visualização não mostra texto. Os tutoriais abaixo são do GoRules e explicam o editor, a linguagem das expressões e alguns modelos prontos.',
     ],
     links: [
       {
