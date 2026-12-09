@@ -44,6 +44,13 @@
 /* A biblioteca limita a tabela com max-height: 100% no elemento que também
    contém a barra de comandos, então a rolagem horizontal acaba no fim do
    conteúdo. O container passa a ocupar só o espaço visível e rola nos dois eixos. */
+/* A coluna da decision table se identifica pelo field. O label do editor
+   some no patch do bundle; o chip do field passa a ser o título da coluna. */
+.jdm-editor-adapter .grl-dt .head-cell .grl-field-edit {
+  margin-top: 0;
+  font-size: 13px;
+}
+
 .jdm-editor-adapter .grl-dt__container {
   flex: 1 1 auto;
   align-self: stretch;

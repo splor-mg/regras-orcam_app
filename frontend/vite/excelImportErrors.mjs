@@ -1,3 +1,5 @@
+import { patchDecisionTableLabel } from './decisionTableLabel.mjs'
+
 const READ_SHEETS = `Rr = async (e, n) => {
   const { Workbook: t } = br, a = await new t().xlsx.load(e), d = [];
   return a.eachSheet((l) => {
@@ -185,13 +187,20 @@ export function patchExcelImport(code) {
   return next
 }
 
+function patchJdmEditor(code) {
+  const excel = patchExcelImport(code)
+  const labeled = patchDecisionTableLabel(excel ?? code)
+  if (excel == null && labeled == null) return null
+  return labeled ?? excel
+}
+
 export function excelImportErrors() {
   return {
     name: 'excel-import-errors',
     enforce: 'pre',
     transform(code, id) {
       if (!id.includes('@gorules/jdm-editor') || !id.includes('index.js')) return null
-      return patchExcelImport(code)
+      return patchJdmEditor(code)
     },
   }
 }
@@ -201,7 +210,7 @@ export function excelImportOptimizer() {
     name: 'excel-import-errors-optimizer',
     transform(code, id) {
       if (!id.includes('jdm-editor')) return null
-      return patchExcelImport(code)
+      return patchJdmEditor(code)
     },
   }
 }
