@@ -96,6 +96,14 @@ function sendJson<T>(
   return request<T>(method, path, options)
 }
 
+export type CatalogRevision = {
+  revision: number | null
+}
+
+export function getCatalogRevision(options?: RequestOptions) {
+  return getJson<CatalogRevision>('/catalog/revision', options)
+}
+
 export function getTeams(options?: RequestOptions) {
   return getJson<Equipe[]>('/teams', options)
 }

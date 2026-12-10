@@ -66,6 +66,17 @@ def _normalize_head(payload: dict[str, Any]) -> dict[str, Any]:
     return {'sha': sha, 'tree': tree}
 
 
+def branch_head_sha() -> str:
+    """SHA do commit da branch padrão, sem baixar o commit nem a árvore."""
+    branch = urllib.parse.quote(default_branch(), safe='')
+    payload = github_json(f'{repo_api()}/git/ref/heads/{branch}')
+    objeto = payload.get('object') if isinstance(payload, dict) else None
+    sha = objeto.get('sha') if isinstance(objeto, dict) else None
+    if not isinstance(sha, str) or not sha:
+        raise GitHubError(502, 'Resposta de referência sem SHA.')
+    return sha
+
+
 def head_commit(*, force: bool = False) -> dict[str, Any]:
     if not force:
         cached = cached_head()

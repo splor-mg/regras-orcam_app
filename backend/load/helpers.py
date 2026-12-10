@@ -345,6 +345,11 @@ def refresh_new_tags(tree: list[dict[str, Any]]) -> None:
         _tag_records = novos + records
 
 
+def clear_tag_records() -> None:
+    global _tag_records
+    _tag_records = None
+
+
 def remember_tag(name: str, sha: str) -> None:
     global _tag_records
     if _tag_records is None:

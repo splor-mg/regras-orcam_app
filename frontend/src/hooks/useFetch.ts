@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api'
 import { useAuth } from '../contexts/AuthContext'
+import { useCatalogRevision } from '../contexts/CatalogRevision'
 
 type FetchState<T> =
   | { status: 'idle' }
@@ -17,10 +18,20 @@ export function useFetch<T>(
   fetcher: (signal: AbortSignal, token: string | null) => Promise<T>,
 ) {
   const { token } = useAuth()
+  const revision = useCatalogRevision()
+  const seenRevision = useRef(revision)
   const [result, setResult] = useState<FetchResult<T> | null>(null)
   const [tick, setTick] = useState(0)
 
   const refetch = useCallback(() => setTick((value) => value + 1), [])
+
+  useEffect(() => {
+    const previous = seenRevision.current
+    if (previous === revision) return
+    seenRevision.current = revision
+    if (previous == null) return
+    refetch()
+  }, [revision, refetch])
 
   useEffect(() => {
     if (!path) return

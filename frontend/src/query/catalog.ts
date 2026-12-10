@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api'
 
-/** Listas do catálogo só mudam depois de uma gravação, que invalida estas chaves. */
+/** Listas do catálogo. A revisão do servidor invalida estas chaves; a gravação local também. */
 export const CATALOG_STALE_TIME = 5 * 60 * 1000
 
 export const queryClient = new QueryClient({
@@ -36,6 +36,10 @@ export const catalogKeys = {
     status: 'active' | 'inactive',
   ) =>
     ['catalog', 'package', teamName, packageName, 'rules', version, status, token] as const,
+}
+
+export function invalidateCatalogQueries(client: QueryClient) {
+  return client.invalidateQueries({ queryKey: ['catalog'] })
 }
 
 export function invalidatePackageCatalog(

@@ -152,3 +152,7 @@ class ChangelogGroup(BaseModel):
 class MutationResult(BaseModel):
     version: str
     regra: Regra | None = None
+
+
+class RevisaoCatalogo(BaseModel):
+    revision: int | None

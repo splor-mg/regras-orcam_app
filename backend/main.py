@@ -1,8 +1,11 @@
+import asyncio
 import binascii
 import json
 import secrets
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from itertools import count
 from threading import Lock, Thread
 from time import monotonic
 from typing import Any
@@ -28,10 +31,12 @@ from load import (
     versions_by_package,
 )
 from load.access import IdentidadeGithub, montar_usuario, read_access
-from load.github_write import blob_url
+from load.github_write import blob_url, branch_head_sha
 from load.helpers import (
     GitHubError,
     baixar_json_blobs,
+    cached_head,
+    clear_tag_records,
     pasta_no_commit,
     refresh_new_tags,
     remember_blob,
@@ -86,6 +91,7 @@ from models import (
     Regra,
     RegraJDM,
     RenameRulePayload,
+    RevisaoCatalogo,
     SalvarAcessosPayload,
     SaveRulePayload,
     UpdateEtiquetaPayload,
@@ -371,6 +377,8 @@ _write_lock = Lock()
 _cache_lock = Lock()
 _tags_refresh_lock = Lock()
 _tags_refresh_running = False
+_revisao_seq = count(1)
+_HEAD_POLL_SECONDS = 15
 
 
 @dataclass
@@ -381,6 +389,7 @@ class Catalogo:
     regras: list[Regra]
     versoes: dict[str, list[str]]
     carregado_em: float
+    revisao: int
 
 
 def _rebuild(
@@ -393,23 +402,52 @@ def _rebuild(
     }
     pacotes = load_packages(tree, equipes, mais_recentes)
     regras = load_rules(tree, pacotes)
-    _catalogo = Catalogo(tree, equipes, pacotes, regras, versoes, monotonic())
+    _catalogo = Catalogo(
+        tree,
+        equipes,
+        pacotes,
+        regras,
+        versoes,
+        monotonic(),
+        next(_revisao_seq),
+    )
     return _catalogo
 
 
 def _reload_from_github() -> Catalogo:
     drop_grouped_changelog()
+    clear_tag_records()
     settings = get_settings()
     tree = load_repo(settings.source_repo)['tree']
     versoes = versions_by_package(tree)
     return _rebuild(tree, versoes)
 
 
+def _catalogo_atual() -> Catalogo:
+    """Devolve o catálogo em memória. Recarrega se ainda não houver.
+
+    Não adquire `_write_lock`. Quem já segura o lock chama esta função;
+    quem não segura usa `catalogo()`.
+    """
+    if _catalogo is None:
+        return _reload_from_github()
+    return _catalogo
+
+
 def catalogo() -> Catalogo:
-    global _catalogo
     if _catalogo is not None:
         return _catalogo
-    return _reload_from_github()
+    with _write_lock:
+        return _catalogo_atual()
+
+
+@app.get('/catalog/revision', response_model=RevisaoCatalogo)
+def revisao_do_catalogo():
+    """Revisão do catálogo em memória. Não consulta o GitHub."""
+    dados = _catalogo
+    if dados is None:
+        return RevisaoCatalogo(revision=None)
+    return RevisaoCatalogo(revision=dados.revisao)
 
 
 def _pacote(dados: Catalogo, team_id: str, package_id: str) -> Pacote:
@@ -478,13 +516,16 @@ def _latest(dados: Catalogo, package_name: str) -> str | None:
 def _apply_cached_versions(dados: Catalogo) -> None:
     versoes = versions_by_package(dados.tree)
     with _write_lock:
-        if catalogo() is not dados:
+        if _catalogo_atual() is not dados:
+            return
+        if dados.versoes == versoes:
             return
         dados.versoes.clear()
         dados.versoes.update(versoes)
         for item in dados.pacotes:
             atuais = versoes.get(item.id) or []
             item.latest_version = atuais[0] if atuais else ''
+        dados.revisao = next(_revisao_seq)
 
 
 def _refresh_tags_worker(dados: Catalogo) -> None:
@@ -559,7 +600,7 @@ def _patch_tree(
 
 
 def _apply_outcome(team: str, package: str, outcome: WriteOutcome) -> Catalogo:
-    dados = catalogo()
+    dados = _catalogo_atual()
     tree = _patch_tree(dados.tree, outcome)
     for path, content in outcome.contents.items():
         sha = outcome.blobs.get(path)
@@ -589,7 +630,7 @@ def _apply_outcome(team: str, package: str, outcome: WriteOutcome) -> Catalogo:
 
 def _run_write(team: str, package: str, builder) -> WriteOutcome:
     with _write_lock:
-        dados = catalogo()
+        dados = _catalogo_atual()
         try:
             outcome = builder(dados)
         except AppError as exc:
@@ -1369,6 +1410,61 @@ def put_acessos(payload: SalvarAcessosPayload):
         ),
     )
     return _resposta_acessos()
+
+
+def _sha_guardado() -> str | None:
+    head = cached_head()
+    if not head:
+        return None
+    sha = head.get('sha')
+    if isinstance(sha, str) and sha:
+        return sha
+    return None
+
+
+def _sincronizar_head_externo() -> None:
+    """Recarrega o catálogo se a branch padrão andou fora do app."""
+    sha = branch_head_sha()
+    if sha == _sha_guardado():
+        return
+    with _write_lock:
+        if sha == _sha_guardado():
+            return
+        _reload_from_github()
+
+
+async def _vigiar_head(parar: asyncio.Event) -> None:
+    while not parar.is_set():
+        try:
+            await asyncio.wait_for(parar.wait(), _HEAD_POLL_SECONDS)
+        except TimeoutError:
+            pass
+        else:
+            return
+        if parar.is_set():
+            return
+        try:
+            await asyncio.to_thread(_sincronizar_head_externo)
+        except Exception:
+            continue
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    parar = asyncio.Event()
+    tarefa = asyncio.create_task(_vigiar_head(parar))
+    try:
+        yield
+    finally:
+        parar.set()
+        tarefa.cancel()
+        try:
+            await tarefa
+        except asyncio.CancelledError:
+            pass
+
+
+app.router.lifespan_context = _lifespan
 
 
 if __name__ == '__main__':
