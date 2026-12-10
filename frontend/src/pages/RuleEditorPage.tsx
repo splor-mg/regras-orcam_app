@@ -100,7 +100,8 @@ export function RuleEditorPage() {
     input.setSelectionRange(end, end)
 
     function handlePointerDown(event: MouseEvent) {
-      if (event.target instanceof Node && input.contains(event.target)) return
+      const current = descriptionInputRef.current
+      if (current && event.target instanceof Node && current.contains(event.target)) return
       setEditingDescription(false)
     }
 
