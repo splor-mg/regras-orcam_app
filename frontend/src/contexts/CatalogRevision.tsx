@@ -23,6 +23,7 @@ export function CatalogRevisionProvider({ children }: { children: ReactNode }) {
     queryKey: ['catalog-revision', token],
     queryFn: ({ signal }) => getCatalogRevision({ signal, token }),
     enabled: Boolean(token),
+    retry: false,
     staleTime: 0,
     refetchInterval: REVISION_INTERVAL,
     refetchIntervalInBackground: false,
@@ -32,12 +33,16 @@ export function CatalogRevisionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (revision == null) return
-    if (previous.current == null) {
-      previous.current = revision
+    const prior = previous.current
+    if (prior === revision) return
+    previous.current = revision
+    if (prior == null) {
+      void queryClient.invalidateQueries({
+        queryKey: ['catalog'],
+        predicate: (query) => query.state.status === 'error',
+      })
       return
     }
-    if (previous.current === revision) return
-    previous.current = revision
     void invalidateCatalogQueries(queryClient)
   }, [revision, queryClient])
 

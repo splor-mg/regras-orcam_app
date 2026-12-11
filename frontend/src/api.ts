@@ -51,6 +51,7 @@ async function request<T>(
     method,
     headers,
     credentials: 'include',
+    cache: 'no-store',
     signal: options.signal,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })

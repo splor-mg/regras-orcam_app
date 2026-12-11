@@ -303,6 +303,18 @@ async def exige_login(request: Request, call_next):
     return response
 
 
+@app.middleware('http')
+async def sem_cache_na_api(request: Request, call_next):
+    """GET da API não pode ficar no cache do navegador.
+
+    Um 404 ou uma lista antiga guardados pelo browser fazem a tela
+    mostrar a equipe e, ao mesmo tempo, "registro não encontrado".
+    """
+    response = await call_next(request)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.get('/auth/login')
 def login_github():
     try:

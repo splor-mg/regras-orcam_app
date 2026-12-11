@@ -9,7 +9,16 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: CATALOG_STALE_TIME,
       gcTime: 10 * 60 * 1000,
-      retry: 1,
+      retry: (failureCount, error) => {
+        if (
+          error instanceof ApiError &&
+          (error.status === 400 || error.status === 401 || error.status === 403)
+        ) {
+          return false
+        }
+        return failureCount < 4
+      },
+      retryDelay: (attempt) => Math.min(300 * 2 ** attempt, 3000),
       refetchOnWindowFocus: false,
     },
   },

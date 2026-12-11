@@ -1,7 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { activatePackage, deactivatePackage, getPackages, getTeams, updatePackage } from '../api'
+import {
+  ApiError,
+  activatePackage,
+  deactivatePackage,
+  getPackages,
+  getTeams,
+  updatePackage,
+} from '../api'
 import { CreatePackageModal } from '../components/CreatePackageModal'
 import { EditIdentityModal } from '../components/EditIdentityModal'
 import { ItemCard, ItemCollection } from '../components/ItemCard'
@@ -17,7 +24,6 @@ import {
 } from '../components/icons'
 import { useAuth } from '../contexts/AuthContext'
 import { useUI } from '../contexts/UIContext'
-import { useFetch } from '../hooks/useFetch'
 import { usePermissions } from '../hooks/usePermissions'
 import {
   CURRENT_VERSION,
@@ -48,20 +54,17 @@ export function PackagesPage() {
     queryFn: ({ signal }) => getTeams({ signal, token }),
   })
   const teamFromList = teamsQuery.data?.find((item) => item.id === teamId)
-
-  const fetcher = useCallback(
-    (signal: AbortSignal, requestToken: string | null) =>
-      getPackages(teamId, { signal, token: requestToken }),
-    [teamId],
-  )
-  const state = useFetch(teamId ? `/teams/${teamId}` : null, fetcher)
+  const packagesQuery = useQuery({
+    queryKey: catalogKeys.packages(token, teamId),
+    queryFn: ({ signal }) => getPackages(teamId, { signal, token }),
+    enabled: Boolean(teamId),
+  })
 
   const packages =
-    state.status === 'ready'
-      ? state.data.filter((item) => item.ativa === !showInactive)
+    packagesQuery.isSuccess
+      ? packagesQuery.data.filter((item) => item.ativa === !showInactive)
       : []
-  const teamFromPackage =
-    state.status === 'ready' ? state.data[0]?.equipe : undefined
+  const teamFromPackage = packagesQuery.data?.[0]?.equipe
   const team = teamFromList ?? teamFromPackage
   const teamActive = team?.ativa === true
 
@@ -88,7 +91,7 @@ export function PackagesPage() {
     })
     if (!ok) return
     setShowInactive(false)
-    state.refetch()
+    void packagesQuery.refetch()
   }
 
   async function handleActivate(pkg: Pacote) {
@@ -102,8 +105,21 @@ export function PackagesPage() {
     })
     if (!ok) return
     setShowInactive(false)
-    state.refetch()
+    void packagesQuery.refetch()
   }
+
+  const packagesStatus =
+    packagesQuery.isPending || (packagesQuery.isFetching && packagesQuery.isError)
+      ? 'loading'
+      : packagesQuery.isError
+        ? 'error'
+        : 'ready'
+  const packagesError =
+    packagesQuery.error instanceof ApiError && packagesQuery.error.status === 404
+      ? 'Registro não encontrado.'
+      : packagesQuery.error instanceof ApiError
+        ? packagesQuery.error.message
+        : 'Não foi possível carregar os dados. Verifique se a API está em execução.'
 
   return (
     <PageShell>
@@ -146,13 +162,13 @@ export function PackagesPage() {
           </>
         }
       />
-      {state.status === 'loading' ? (
+      {packagesStatus === 'loading' ? (
         <p className="page-status">Carregando pacotes…</p>
       ) : null}
-      {state.status === 'error' ? (
-        <p className="page-status page-status-error">{state.message}</p>
+      {packagesStatus === 'error' ? (
+        <p className="page-status page-status-error">{packagesError}</p>
       ) : null}
-      {state.status === 'ready' ? (
+      {packagesStatus === 'ready' ? (
         <ItemCollection
           emptyMessage={
             showInactive
@@ -232,7 +248,6 @@ export function PackagesPage() {
               queryKey: catalogKeys.packages(token, teamId),
             })
             setEditing(null)
-            state.refetch()
           }}
         />
       ) : null}
