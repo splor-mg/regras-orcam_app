@@ -23,6 +23,7 @@ import {
   paths,
 } from '../paths'
 import { catalogKeys, invalidatePackageCatalog } from '../query/catalog'
+import { RULE_NAME, ruleNameError } from '../ruleName'
 import type { RuleMode } from '../types'
 
 const JdmEditorAdapter = lazy(() =>
@@ -32,7 +33,6 @@ const JdmEditorAdapter = lazy(() =>
 )
 
 const EMPTY_JDM: Record<string, unknown> = { nodes: [], edges: [] }
-const RULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 const DESCRIPTION_MAX = 300
 
 export function RuleEditorPage() {
@@ -274,17 +274,9 @@ export function RuleEditorPage() {
       return
     }
     if (isNew) {
-      const nome = newName.trim()
-      if (!RULE_NAME.test(nome)) {
-        setSaveMessage(
-          'Informe um nome de regra válido (letras, números, _ ou -).',
-        )
-        return
-      }
-      if (packageRuleKeys.some((key) => key.toLowerCase() === nome.toLowerCase())) {
-        setSaveMessage(
-          `O nome ${nome} já existe neste pacote. Um pacote não pode ter regras com o mesmo nome.`,
-        )
+      const nomeInvalido = ruleNameError(newName, packageRuleKeys)
+      if (nomeInvalido) {
+        setSaveMessage(nomeInvalido)
         return
       }
     }
