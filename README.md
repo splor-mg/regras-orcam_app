@@ -74,3 +74,9 @@ npm run dev
 
 O Vite sobe na porta 5173 e encaminha `/api` para a API.
 
+## Deploy
+
+Homologação e produção usam o mesmo `compose.yml`. No EasyPanel, crie um serviço Compose com a fonte Git deste repositório: a máquina de homologação acompanha a branch `dev` e a de produção acompanha a `main`. No domínio do serviço, aponte para `web` na porta 80.
+
+As variáveis ficam no Environment do serviço, a partir de `.env.example`, com a criação do arquivo `.env` ligada. `FRONTEND_ORIGIN` é a URL pública daquela máquina (`https://...`, sem barra no final). Cadastre `{FRONTEND_ORIGIN}/api/auth/callback` no GitHub App. `GH_APP_PRIVATE_KEY` entra numa linha só, com `\n` no lugar de cada quebra de linha. Esses valores permanecem no painel de cada máquina.
+
