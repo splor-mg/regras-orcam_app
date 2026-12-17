@@ -48,26 +48,23 @@ def test_meta_preserva_etiquetas():
 
 
 def test_descricoes_de_alteracao():
-    assert (
-        mutations._descricao_alteracao('receita', 'receita', '#AAAAAA', '#BBBBBB')
-        == 'Altera cor da etiqueta receita: #AAAAAA --> #BBBBBB'
+    cor = mutations._descricao_alteracao(
+        'receita', 'receita', '#AAAAAA', '#BBBBBB'
     )
-    assert (
-        mutations._descricao_alteracao('receita', 'despesa', '#AAAAAA', '#AAAAAA')
-        == 'Altera nome da etiqueta receita: receita --> despesa'
+    assert cor == 'Altera cor da etiqueta receita: #AAAAAA --> #BBBBBB'
+    nome = mutations._descricao_alteracao(
+        'receita', 'despesa', '#AAAAAA', '#AAAAAA'
     )
+    assert nome == 'Altera nome da etiqueta receita: receita --> despesa'
     assert 'nome receita --> impostos' in mutations._descricao_alteracao(
         'receita', 'impostos', '#111111', '#222222'
     )
 
 
 def test_nome_de_etiqueta_rejeita_duplicata():
-    try:
+    with pytest.raises(mutations.AppError) as erro:
         mutations._validar_nome_etiqueta('Receita', {'receita': '#112233'})
-    except mutations.AppError as exc:
-        assert exc.status == 409
-    else:
-        raise AssertionError('duplicata deveria falhar')
+    assert erro.value.status == 409  # noqa: PLR2004
 
 
 def test_cor_normaliza_hex():

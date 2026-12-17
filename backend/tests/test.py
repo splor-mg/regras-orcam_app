@@ -1,3 +1,7 @@
+import os
+
+import pytest
+
 from load import (
     load_package_rules,
     load_packages,
@@ -58,6 +62,10 @@ def mostrar_loads() -> None:
             print(f'    {regra.nome} [{_estado(regra.ativa)}]')
 
 
+@pytest.mark.skipif(
+    os.environ.get('RUN_LIVE_LOADS') != '1',
+    reason='Consulta o GitHub. Defina RUN_LIVE_LOADS=1 para executar.',
+)
 def test_loads() -> None:
     mostrar_loads()
 

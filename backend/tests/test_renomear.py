@@ -93,11 +93,15 @@ def _reset() -> None:
     helpers._tag_records = []
 
 
-def _equipe(nome: str = 'DCAF', descricao: str = '', status: str = 'ativo') -> dict:
+def _equipe(
+    nome: str = 'DCAF', descricao: str = '', status: str = 'ativo'
+) -> dict:
     return {'nome': nome, 'descricao': descricao, 'status': status}
 
 
-def _pacote_meta(nome: str = 'relatorios', descricao: str = '', status: str = 'ativo') -> dict:
+def _pacote_meta(
+    nome: str = 'relatorios', descricao: str = '', status: str = 'ativo'
+) -> dict:
     return {'nome': nome, 'descricao': descricao, 'status': status}
 
 
