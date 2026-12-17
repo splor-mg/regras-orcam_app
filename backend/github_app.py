@@ -140,15 +140,18 @@ def _ler_chave_privada(bruto: str) -> str:
     texto = bruto.strip().strip('"').strip("'")
     if '\\n' in texto:
         texto = texto.replace('\\n', '\n')
+    if 'BEGIN' in texto and 'PRIVATE KEY' in texto:
+        return texto if texto.endswith('\n') else f'{texto}\n'
     caminho = Path(texto)
     candidatos = [caminho]
     if not caminho.is_absolute():
         candidatos.append(Path(__file__).resolve().parent / caminho)
     for candidato in candidatos:
-        if candidato.is_file():
-            return candidato.read_text(encoding='utf-8')
-    if 'BEGIN' in texto and 'PRIVATE KEY' in texto:
-        return texto if texto.endswith('\n') else f'{texto}\n'
+        try:
+            if candidato.is_file():
+                return candidato.read_text(encoding='utf-8')
+        except OSError:
+            continue
     raise CredencialAusente(
         'GH_APP_PRIVATE_KEY deve ser o caminho do .pem ou a chave PEM.'
     )
