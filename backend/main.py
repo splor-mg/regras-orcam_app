@@ -46,35 +46,70 @@ from load.helpers import (
 from load.mutations import (
     AppError,
     WriteOutcome,
-    activate_package as activate_package_op,
-    activate_team as activate_team_op,
-    assign_etiqueta as assign_etiqueta_op,
-    create_etiqueta as create_etiqueta_op,
-    create_package as create_package_op,
-    create_rule as create_rule_op,
-    create_team as create_team_op,
-    deactivate_package as deactivate_package_op,
-    deactivate_team as deactivate_team_op,
-    delete_etiqueta as delete_etiqueta_op,
-    delete_rule as delete_rule_op,
     drop_grouped_changelog,
     grouped_changelog,
     pending_entries,
-    publish_version as publish_version_op,
     read_package_meta,
     read_package_meta_at,
+)
+from load.mutations import (
+    activate_package as activate_package_op,
+)
+from load.mutations import (
+    activate_team as activate_team_op,
+)
+from load.mutations import (
+    assign_etiqueta as assign_etiqueta_op,
+)
+from load.mutations import (
+    create_etiqueta as create_etiqueta_op,
+)
+from load.mutations import (
+    create_package as create_package_op,
+)
+from load.mutations import (
+    create_rule as create_rule_op,
+)
+from load.mutations import (
+    create_team as create_team_op,
+)
+from load.mutations import (
+    deactivate_package as deactivate_package_op,
+)
+from load.mutations import (
+    deactivate_team as deactivate_team_op,
+)
+from load.mutations import (
+    delete_etiqueta as delete_etiqueta_op,
+)
+from load.mutations import (
+    delete_rule as delete_rule_op,
+)
+from load.mutations import (
+    publish_version as publish_version_op,
+)
+from load.mutations import (
     rename_rule as rename_rule_op,
+)
+from load.mutations import (
     save_acessos as save_acessos_op,
+)
+from load.mutations import (
     save_rule as save_rule_op,
+)
+from load.mutations import (
     update_etiqueta as update_etiqueta_op,
+)
+from load.mutations import (
     update_package as update_package_op,
+)
+from load.mutations import (
     update_team as update_team_op,
 )
 from models import (
     AcessoLinha,
     AcessosResposta,
     AssignEtiquetaPayload,
-    Etiquetas,
     ChangelogEntry,
     ChangelogGroup,
     CreateEtiquetaPayload,
@@ -83,11 +118,12 @@ from models import (
     CreateTeamPayload,
     DeleteEtiquetaPayload,
     Equipe,
+    EquipeOpcao,
+    Etiquetas,
     MutationResult,
     NomePayload,
     Pacote,
     PublishVersionPayload,
-    EquipeOpcao,
     Regra,
     RegraJDM,
     RenameRulePayload,
@@ -554,7 +590,7 @@ def _refresh_tags_worker(dados: Catalogo) -> None:
 
 
 def _schedule_tag_refresh(dados: Catalogo) -> None:
-    """Atualiza tags no GitHub sem segurar a resposta que já está em memória."""
+    """Atualiza tags no GitHub sem segurar a resposta em memória."""
     global _tags_refresh_running
     with _tags_refresh_lock:
         if _tags_refresh_running:
@@ -1326,7 +1362,9 @@ def _resposta_acessos() -> AcessosResposta:
     ]
     opcoes = [
         EquipeOpcao(id=equipe_id, nome=nome)
-        for equipe_id, nome in sorted(ativas.items(), key=lambda item: item[1].casefold())
+        for equipe_id, nome in sorted(
+            ativas.items(), key=lambda item: item[1].casefold()
+        )
     ]
     return AcessosResposta(
         organizacao=_org_ctx.get() or auth.login_da_organizacao(),
