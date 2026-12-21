@@ -1,0 +1,142 @@
+.rule-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.rule-notes-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rule-notes-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.rule-notes-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.rule-notes-view,
+.rule-notes-input {
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.rule-notes-view p,
+.rule-notes-input p {
+  margin: 0 0 0.7em;
+}
+
+.rule-notes-view p:last-child,
+.rule-notes-input p:last-child {
+  margin-bottom: 0;
+}
+
+.rule-notes-view mark,
+.rule-notes-input mark {
+  padding: 0 0.15em;
+  border-radius: 3px;
+  color: #1c1917;
+}
+
+.rule-notes-view mark.hl-amarelo,
+.rule-notes-input mark.hl-amarelo {
+  background: #ffe08a;
+}
+
+.rule-notes-view mark.hl-verde,
+.rule-notes-input mark.hl-verde {
+  background: #b7e4c7;
+}
+
+.rule-notes-view mark.hl-azul,
+.rule-notes-input mark.hl-azul {
+  background: #b8d4f0;
+}
+
+.rule-notes-view mark.hl-rosa,
+.rule-notes-input mark.hl-rosa {
+  background: #f5c2d0;
+}
+
+.rule-notes-view mark.hl-laranja,
+.rule-notes-input mark.hl-laranja {
+  background: #f5d0a9;
+}
+
+.rule-notes-editor {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.rule-notes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.rule-notes-tool,
+.rule-notes-swatch {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.rule-notes-tool:hover,
+.rule-notes-swatch:hover {
+  border-color: var(--color-primary);
+}
+
+.rule-notes-underline {
+  text-decoration: underline;
+}
+
+.rule-notes-toolbar-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--color-border);
+}
+
+.rule-notes-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.rule-notes-input {
+  min-height: 180px;
+  padding: 12px 14px;
+  outline: none;
+}
+
+.rule-notes-input.is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-text-muted);
+  font-style: italic;
+  pointer-events: none;
+}

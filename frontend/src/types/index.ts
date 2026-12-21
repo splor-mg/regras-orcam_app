@@ -54,6 +54,7 @@ export interface Regra {
 export interface RegraJDM {
   regra: Regra
   jdm: Record<string, unknown>
+  notas: string
 }
 
 export interface ChangelogEntry {

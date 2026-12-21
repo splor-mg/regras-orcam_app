@@ -860,7 +860,9 @@ def get_rule_page(
     pacote = _pacote(dados, team_name, package_name)
     regras = regras_da_versao(dados, pacote, version, ativas_apenas=False)
     regra = _regra(regras, name)
-    return RegraJDM(regra=regra, jdm=_catalogo_jdm_by_sha(regra))
+    meta = _meta_da_versao(dados, pacote, version)
+    notas = str(meta.get('notas_regra', {}).get(regra.nome, '') or '')
+    return RegraJDM(regra=regra, jdm=_catalogo_jdm_by_sha(regra), notas=notas)
 
 
 @app.post('/teams/{team_name}/{package_name}/deactivate')
@@ -921,9 +923,7 @@ def _meta_da_versao(
     dados: Catalogo, pacote: Pacote, version: str
 ) -> dict[str, Any]:
     if is_head_version(version):
-        return read_package_meta(
-            dados.tree, pacote.equipe.id, pacote.id
-        )
+        return read_package_meta(dados.tree, pacote.equipe.id, pacote.id)
     try:
         tag = tag_da_versao(pacote.id, version)
         historico = tree_at(dados.tree, tag)
@@ -1081,6 +1081,7 @@ def save_rule(
             payload.importante,
             _latest(dados, package_name),
             payload.descricao,
+            payload.notas,
         ),
     )
     return MutationResult(version=outcome.new_tag or HEAD_VERSION)
@@ -1138,6 +1139,7 @@ def create_rule(
             payload.description,
             _latest(dados, package_name),
             payload.descricao,
+            payload.notas,
         ),
     )
     dados = catalogo()

@@ -28,6 +28,7 @@ def test_meta_sem_etiquetas_ganha_dicionarios_vazios():
         'etiqueta_cor': {},
         'etiqueta_regra': {},
         'descricao_regra': {},
+        'notas_regra': {},
     }
 
 

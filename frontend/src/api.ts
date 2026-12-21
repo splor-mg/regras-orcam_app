@@ -328,6 +328,7 @@ export function saveRuleJdm(
     description: string
     importante: boolean
     descricao: string
+    notas: string
   },
   options?: RequestOptions,
 ) {
@@ -348,6 +349,7 @@ export function createRule(
     jdm: Record<string, unknown>
     description: string
     descricao: string
+    notas: string
   },
   options?: RequestOptions,
 ) {

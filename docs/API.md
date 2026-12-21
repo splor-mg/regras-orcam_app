@@ -245,11 +245,12 @@ Query `name` obrigatória (mínimo 1 caractere). Resposta `RegraJDM`:
     "sha": "abc123",
     "descricao": ""
   },
-  "jdm": {}
+  "jdm": {},
+  "notas": ""
 }
 ```
 
-`jdm` é o objeto JSON do grafo guardado no Git. 404 `Regra não encontrada`.
+`jdm` é o objeto JSON do grafo guardado no Git. `notas` é o HTML das anotações da regra naquela versão, lido de `notas_regra` no `_meta.json` do pacote. 404 `Regra não encontrada`.
 
 ### `POST /teams/{team_name}/{package_name}/{version}/rules`
 
@@ -260,11 +261,12 @@ Só `version=atual`. Corpo `CreateRulePayload`:
   "nome": "nome_da_regra",
   "jdm": { "nodes": [], "edges": [] },
   "description": "texto do changelog",
-  "descricao": ""
+  "descricao": "",
+  "notas": ""
 }
 ```
 
-`description`: 1 a 500 caracteres. `descricao`: até 300, default `""`. O nome não pode ter espaço nas pontas nem `/` (400 `Nome da regra inválido`). Resposta: `MutationResult` com `regra` preenchida quando o catálogo já enxerga o arquivo.
+`description`: 1 a 500 caracteres. `descricao`: até 300, default `""`. `notas`: até 20000, default `""`. O nome não pode ter espaço nas pontas nem `/` (400 `Nome da regra inválido`). Resposta: `MutationResult` com `regra` preenchida quando o catálogo já enxerga o arquivo.
 
 ### `PUT /teams/{team_name}/{package_name}/{version}/rule?name=`
 
@@ -275,11 +277,12 @@ Só `version=atual`. Query `name`: nome atual. Corpo `SaveRulePayload`:
   "jdm": { "nodes": [], "edges": [] },
   "description": "texto do changelog",
   "importante": false,
-  "descricao": null
+  "descricao": null,
+  "notas": null
 }
 ```
 
-`importante` default `false`. `descricao` omitida ou `null` não é uma string vazia: o modelo aceita `null`. Resposta: `MutationResult`.
+`importante` default `false`. `descricao` e `notas` omitidas ou `null` não são string vazia: o modelo aceita `null` e, nesse caso, o `_meta.json` não é alterado por aquele campo. Resposta: `MutationResult`.
 
 ### `PUT /teams/{team_name}/{package_name}/{version}/rule/name?name=`
 

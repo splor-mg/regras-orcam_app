@@ -40,6 +40,7 @@ class Regra(BaseModel):
 class RegraJDM(BaseModel):
     regra: Regra
     jdm: dict[str, Any]
+    notas: str = ''
 
 
 class CreatePackagePayload(BaseModel):
@@ -52,6 +53,7 @@ class CreateRulePayload(BaseModel):
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
     descricao: str = Field(default='', max_length=300)
+    notas: str = Field(default='', max_length=20000)
 
 
 class SaveRulePayload(BaseModel):
@@ -59,6 +61,7 @@ class SaveRulePayload(BaseModel):
     description: str = Field(min_length=1, max_length=500)
     importante: bool = False
     descricao: str | None = Field(default=None, max_length=300)
+    notas: str | None = Field(default=None, max_length=20000)
 
 
 class PublishVersionPayload(BaseModel):
