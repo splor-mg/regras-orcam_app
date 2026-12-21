@@ -49,7 +49,7 @@ ETIQUETA_NAME_RE = re.compile(r'^[\w][\w ._-]{0,39}$', re.UNICODE)
 COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 FORBIDDEN_PACKAGE_NAMES = {'_meta', 'changelog'}
 _BARRAS_NO_CAMINHO_META = 2
-DESCRIPTION_MAX = 300
+DESCRIPTION_MAX = 500
 TYPE_NOVA_REGRA = 'Nova Regra'
 TYPE_EXCLUSAO_REGRA = 'Exclusão de Regra'
 TYPE_REGRA_MODIFICADA = 'Regra Modificada'
@@ -289,7 +289,10 @@ def _meta_document(meta: dict[str, Any]) -> dict[str, Any]:
 def _validar_descricao_regra(texto: str) -> str:
     descricao = texto.strip()
     if len(descricao) > DESCRIPTION_MAX:
-        raise AppError(400, 'A descrição pode ter no máximo 300 caracteres.')
+        raise AppError(
+            400,
+            f'A descrição pode ter no máximo {DESCRIPTION_MAX} caracteres.',
+        )
     return descricao
 
 
@@ -693,7 +696,10 @@ def update_package(
         )
     descricao = descricao.strip()
     if len(descricao) > DESCRIPTION_MAX:
-        raise AppError(400, 'A descrição pode ter no máximo 300 caracteres.')
+        raise AppError(
+            400,
+            f'A descrição pode ter no máximo {DESCRIPTION_MAX} caracteres.',
+        )
     atual_nome = str(info.get('nome') or '')
     atual = str(info.get('descricao') or '')
     if novo == atual_nome and descricao == atual:
@@ -1448,7 +1454,10 @@ def update_team(
         )
     descricao = descricao.strip()
     if len(descricao) > DESCRIPTION_MAX:
-        raise AppError(400, 'A descrição pode ter no máximo 300 caracteres.')
+        raise AppError(
+            400,
+            f'A descrição pode ter no máximo {DESCRIPTION_MAX} caracteres.',
+        )
     atual_nome = str(info.get('nome') or '')
     atual = str(info.get('descricao') or '')
     if novo == atual_nome and descricao == atual:

@@ -35,7 +35,7 @@ const JdmEditorAdapter = lazy(() =>
 )
 
 const EMPTY_JDM: Record<string, unknown> = { nodes: [], edges: [] }
-const DESCRIPTION_MAX = 300
+const DESCRIPTION_MAX = 500
 
 export function RuleEditorPage() {
   const {

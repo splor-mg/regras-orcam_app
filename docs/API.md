@@ -142,7 +142,7 @@ Corpo `CreateTeamPayload`:
 { "nome": "Nova equipe", "descricao": "" }
 ```
 
-`descricao` é opcional, no máximo 300 caracteres. Resposta: `Equipe`. Exige administrador.
+`descricao` é opcional, no máximo 500 caracteres. Resposta: `Equipe`. Exige administrador.
 
 ### `PUT /teams/{team_name}`
 
@@ -170,7 +170,7 @@ Corpo `CreatePackagePayload`:
 { "nome": "Novo pacote", "descricao": "" }
 ```
 
-`descricao` no máximo 300 caracteres. Resposta: `Pacote`.
+`descricao` no máximo 500 caracteres. Resposta: `Pacote`.
 
 ### `PUT /teams/{team_name}/{package_name}`
 
@@ -266,7 +266,7 @@ Só `version=atual`. Corpo `CreateRulePayload`:
 }
 ```
 
-`description`: 1 a 500 caracteres. `descricao`: até 300, default `""`. `notas`: até 20000, default `""`. O nome não pode ter espaço nas pontas nem `/` (400 `Nome da regra inválido`). Resposta: `MutationResult` com `regra` preenchida quando o catálogo já enxerga o arquivo.
+`description`: 1 a 500 caracteres. `descricao`: até 500, default `""`. `notas`: até 20000, default `""`. O nome não pode ter espaço nas pontas nem `/` (400 `Nome da regra inválido`). Resposta: `MutationResult` com `regra` preenchida quando o catálogo já enxerga o arquivo.
 
 ### `PUT /teams/{team_name}/{package_name}/{version}/rule?name=`
 

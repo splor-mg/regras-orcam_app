@@ -253,7 +253,7 @@ def test_descricao_longa_e_recusada(monkeypatch: pytest.MonkeyPatch):
             {'nodes': []},
             'motivo',
             None,
-            'x' * 301,
+            'x' * 501,
         )
     assert erro.value.status == 400  # noqa: PLR2004
 

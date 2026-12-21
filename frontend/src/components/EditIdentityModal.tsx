@@ -4,7 +4,7 @@ import { ApiError } from '../api'
 import { useUI } from '../contexts/UIContext'
 import './ConfirmModal.css'
 
-const DESCRIPTION_MAX = 300
+const DESCRIPTION_MAX = 500
 
 type EditIdentityModalProps = {
   title: string
