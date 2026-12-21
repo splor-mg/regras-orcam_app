@@ -40,25 +40,28 @@ class Regra(BaseModel):
 class RegraJDM(BaseModel):
     regra: Regra
     jdm: dict[str, Any]
+    notas: str = ''
 
 
 class CreatePackagePayload(BaseModel):
     nome: str
-    descricao: str = Field(default='', max_length=300)
+    descricao: str = Field(default='', max_length=500)
 
 
 class CreateRulePayload(BaseModel):
     nome: str
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
-    descricao: str = Field(default='', max_length=300)
+    descricao: str = Field(default='', max_length=500)
+    notas: str = Field(default='', max_length=20000)
 
 
 class SaveRulePayload(BaseModel):
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
     importante: bool = False
-    descricao: str | None = Field(default=None, max_length=300)
+    descricao: str | None = Field(default=None, max_length=500)
+    notas: str | None = Field(default=None, max_length=20000)
 
 
 class PublishVersionPayload(BaseModel):
@@ -97,17 +100,17 @@ class Etiquetas(BaseModel):
 
 class CreateTeamPayload(BaseModel):
     nome: str
-    descricao: str = Field(default='', max_length=300)
+    descricao: str = Field(default='', max_length=500)
 
 
 class UpdateTeamPayload(BaseModel):
     nome: str
-    descricao: str = Field(default='', max_length=300)
+    descricao: str = Field(default='', max_length=500)
 
 
 class UpdatePackagePayload(BaseModel):
     nome: str
-    descricao: str = Field(default='', max_length=300)
+    descricao: str = Field(default='', max_length=500)
 
 
 class RenameRulePayload(BaseModel):

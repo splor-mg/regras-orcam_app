@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 import './ConfirmModal.css'
 
 const TEAM_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-const DESCRIPTION_MAX = 300
+const DESCRIPTION_MAX = 500
 
 type CreateTeamModalProps = {
   onCancel: () => void

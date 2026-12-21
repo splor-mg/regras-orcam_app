@@ -33,6 +33,7 @@ from load.helpers import (
     tree_json,
 )
 from load.load_rules import basename_of
+from load.notas import NOTAS_MAX, notas_do_mapa, sanitizar_notas
 from models import Usuario
 
 try:
@@ -48,7 +49,7 @@ ETIQUETA_NAME_RE = re.compile(r'^[\w][\w ._-]{0,39}$', re.UNICODE)
 COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 FORBIDDEN_PACKAGE_NAMES = {'_meta', 'changelog'}
 _BARRAS_NO_CAMINHO_META = 2
-DESCRIPTION_MAX = 300
+DESCRIPTION_MAX = 500
 TYPE_NOVA_REGRA = 'Nova Regra'
 TYPE_EXCLUSAO_REGRA = 'Exclusão de Regra'
 TYPE_REGRA_MODIFICADA = 'Regra Modificada'
@@ -230,6 +231,7 @@ def _empty_package_meta() -> dict[str, Any]:
         'etiqueta_cor': {},
         'etiqueta_regra': {},
         'descricao_regra': {},
+        'notas_regra': {},
     }
 
 
@@ -265,6 +267,7 @@ def read_package_meta_at(
             for regra, etiqueta in atribuicoes.items()
         },
         'descricao_regra': _descricoes_regra(raw.get('descricao_regra')),
+        'notas_regra': notas_do_mapa(raw.get('notas_regra')),
     }
 
 
@@ -279,6 +282,7 @@ def _meta_document(meta: dict[str, Any]) -> dict[str, Any]:
         'etiqueta_cor': dict(meta['etiqueta_cor']),
         'etiqueta_regra': dict(meta['etiqueta_regra']),
         'descricao_regra': dict(meta['descricao_regra']),
+        'notas_regra': dict(meta['notas_regra']),
     }
 
 
@@ -286,7 +290,8 @@ def _validar_descricao_regra(texto: str) -> str:
     descricao = texto.strip()
     if len(descricao) > DESCRIPTION_MAX:
         raise AppError(
-            400, 'A descrição pode ter no máximo 300 caracteres.'
+            400,
+            f'A descrição pode ter no máximo {DESCRIPTION_MAX} caracteres.',
         )
     return descricao
 
@@ -302,6 +307,27 @@ def _aplicar_descricao(
         descricoes[nome] = descricao
     else:
         descricoes.pop(nome, None)
+    return True
+
+
+def _validar_notas_regra(texto: str) -> str:
+    notas = sanitizar_notas(texto)
+    if len(notas) > NOTAS_MAX:
+        raise AppError(
+            400, 'As anotações podem ter no máximo 20000 caracteres.'
+        )
+    return notas
+
+
+def _aplicar_notas(meta: dict[str, Any], nome: str, notas: str) -> bool:
+    mapa: dict[str, str] = meta['notas_regra']
+    atual = mapa.get(nome, '')
+    if notas == atual:
+        return False
+    if notas:
+        mapa[nome] = notas
+    else:
+        mapa.pop(nome, None)
     return True
 
 
@@ -405,9 +431,7 @@ def assert_package_name_unique(
         if ignore and atual == ignore:
             continue
         if isinstance(info, dict) and str(info.get('nome') or '') == nome:
-            raise AppError(
-                409, f'O pacote {nome} já existe nesta equipe.'
-            )
+            raise AppError(409, f'O pacote {nome} já existe nesta equipe.')
 
 
 def novo_id(ocupados: set[str]) -> str:
@@ -581,8 +605,7 @@ def deactivate_package(
             for item in tree
             if item.get('type') == 'blob'
             and (
-                item['path'] == prefix
-                or item['path'].startswith(prefix + '/')
+                item['path'] == prefix or item['path'].startswith(prefix + '/')
             )
         ]
         files: dict[str, str | None] = {path: None for path in deletes}
@@ -674,7 +697,8 @@ def update_package(
     descricao = descricao.strip()
     if len(descricao) > DESCRIPTION_MAX:
         raise AppError(
-            400, 'A descrição pode ter no máximo 300 caracteres.'
+            400,
+            f'A descrição pode ter no máximo {DESCRIPTION_MAX} caracteres.',
         )
     atual_nome = str(info.get('nome') or '')
     atual = str(info.get('descricao') or '')
@@ -715,6 +739,7 @@ def create_rule(
     description: str,
     latest: str | None,
     descricao: str = '',
+    notas: str = '',
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     if not nome or nome != nome.strip() or '/' in nome:
@@ -732,9 +757,13 @@ def create_rule(
         )
     files: dict[str, str | BlobRef | None] = {path: dumps_json(jdm)}
     texto = _validar_descricao_regra(descricao)
-    if texto:
+    texto_notas = _validar_notas_regra(notas)
+    if texto or texto_notas:
         meta = read_package_meta(tree, team, package)
-        meta['descricao_regra'][nome] = texto
+        if texto:
+            meta['descricao_regra'][nome] = texto
+        if texto_notas:
+            meta['notas_regra'][nome] = texto_notas
         files[package_meta_path(team, package)] = dumps_json(
             _meta_document(meta)
         )
@@ -768,16 +797,25 @@ def save_rule(
     importante: bool,
     latest: str | None,
     descricao: str | None = None,
+    notas: str | None = None,
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     path = rule_file_path(team, package, nome)
     if tree_item(tree, path) is None:
         raise AppError(404, 'Regra não encontrada')
     files: dict[str, str | BlobRef | None] = {path: dumps_json(jdm)}
-    if descricao is not None:
-        texto = _validar_descricao_regra(descricao)
+    if descricao is not None or notas is not None:
         meta = read_package_meta(tree, team, package)
-        if _aplicar_descricao(meta, nome, texto):
+        alterou_meta = False
+        if descricao is not None:
+            texto = _validar_descricao_regra(descricao)
+            alterou_meta = _aplicar_descricao(meta, nome, texto)
+        if notas is not None:
+            texto_notas = _validar_notas_regra(notas)
+            alterou_meta = (
+                _aplicar_notas(meta, nome, texto_notas) or alterou_meta
+            )
+        if alterou_meta:
             files[package_meta_path(team, package)] = dumps_json(
                 _meta_document(meta)
             )
@@ -824,6 +862,9 @@ def delete_rule(
         alterou_meta = True
     if nome in meta['descricao_regra']:
         del meta['descricao_regra'][nome]
+        alterou_meta = True
+    if nome in meta['notas_regra']:
+        del meta['notas_regra'][nome]
         alterou_meta = True
     if alterou_meta:
         files[package_meta_path(team, package)] = dumps_json(
@@ -895,6 +936,9 @@ def rename_rule(
     if nome in meta['descricao_regra']:
         meta['descricao_regra'][novo] = meta['descricao_regra'].pop(nome)
         alterou_meta = True
+    if nome in meta['notas_regra']:
+        meta['notas_regra'][novo] = meta['notas_regra'].pop(nome)
+        alterou_meta = True
     if alterou_meta:
         mudancas[package_meta_path(team, package)] = dumps_json(
             _meta_document(meta)
@@ -909,9 +953,7 @@ def rename_rule(
             'author': actor.nome,
             'type': TYPE_ALTERACAO_NOME,
             'target': novo,
-            'description': (
-                f'Alteração nome da regra de {nome} para {novo}'
-            ),
+            'description': (f'Alteração nome da regra de {nome} para {novo}'),
         },
         f'Renomear regra {team}/{package}/{nome} para {novo}',
         actor,
@@ -1413,7 +1455,8 @@ def update_team(
     descricao = descricao.strip()
     if len(descricao) > DESCRIPTION_MAX:
         raise AppError(
-            400, 'A descrição pode ter no máximo 300 caracteres.'
+            400,
+            f'A descrição pode ter no máximo {DESCRIPTION_MAX} caracteres.',
         )
     atual_nome = str(info.get('nome') or '')
     atual = str(info.get('descricao') or '')

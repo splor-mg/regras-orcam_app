@@ -14,6 +14,7 @@ import { EditIdentityModal } from '../components/EditIdentityModal'
 import type { JdmEditorHandle } from '../components/JdmEditorAdapter'
 import { IconRename } from '../components/icons'
 import { PageHeader, PageShell } from '../components/PageHeader'
+import { RuleNotes } from '../components/RuleNotes'
 import { useAuth } from '../contexts/AuthContext'
 import { useUI } from '../contexts/UIContext'
 import { usePermissions } from '../hooks/usePermissions'
@@ -23,6 +24,7 @@ import {
   paths,
 } from '../paths'
 import { catalogKeys, invalidatePackageCatalog } from '../query/catalog'
+import { sanitizarNotas } from '../notas'
 import { RULE_NAME, ruleNameError } from '../ruleName'
 import type { RuleMode } from '../types'
 
@@ -33,7 +35,7 @@ const JdmEditorAdapter = lazy(() =>
 )
 
 const EMPTY_JDM: Record<string, unknown> = { nodes: [], edges: [] }
-const DESCRIPTION_MAX = 300
+const DESCRIPTION_MAX = 500
 
 export function RuleEditorPage() {
   const {
@@ -81,6 +83,7 @@ export function RuleEditorPage() {
   )
   const [newName, setNewName] = useState('')
   const [ruleDescription, setRuleDescription] = useState('')
+  const [ruleNotes, setRuleNotes] = useState('')
   const [packageRuleKeys, setPackageRuleKeys] = useState<string[]>([])
   const [saveMessage, setSaveMessage] = useState('')
   const [renaming, setRenaming] = useState(false)
@@ -112,18 +115,21 @@ export function RuleEditorPage() {
   useEffect(() => {
     if (isNew) {
       setRuleDescription('')
+      setRuleNotes('')
       return
     }
 
     const controller = new AbortController()
     const key = requestKey
     setRuleDescription('')
+    setRuleNotes('')
     getRuleJdm(teamName, packageName, version, ruleName, {
       signal: controller.signal,
       token,
     })
       .then((data) => {
         setRuleDescription(data.regra.descricao || '')
+        setRuleNotes(data.notas || '')
         setSnapshot({
           key,
           jdm: data.jdm,
@@ -304,6 +310,7 @@ export function RuleEditorPage() {
               jdm: payload,
               description: prompt.value,
               descricao: ruleDescription.trim(),
+              notas: sanitizarNotas(ruleNotes),
             },
             { token, user },
           )
@@ -318,6 +325,7 @@ export function RuleEditorPage() {
               description: prompt.value,
               importante: prompt.checked,
               descricao: ruleDescription.trim(),
+              notas: sanitizarNotas(ruleNotes),
             },
             { token, user },
           )
@@ -400,6 +408,13 @@ export function RuleEditorPage() {
             ruleKeys={packageRuleKeys}
           />
         </Suspense>
+      ) : null}
+      {status === 'ready' && jdm ? (
+        <RuleNotes
+          value={ruleNotes}
+          readOnly={currentMode !== 'edit'}
+          onChange={setRuleNotes}
+        />
       ) : null}
       {renaming && currentMode === 'edit' && !isNew ? (
         <EditIdentityModal
