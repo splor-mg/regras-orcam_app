@@ -48,14 +48,16 @@ describe('api', () => {
   })
 
   it('baixa o PDF com o nome enviado pelo servidor', async () => {
-    const blob = new Blob(['%PDF'], { type: 'application/pdf' })
     vi.stubGlobal(
       'fetch',
       vi.fn(
         async () =>
-          new Response(blob, {
+          // O Blob do jsdom não implementa stream(). O Response do Node chama
+          // esse método e o teste quebra no CI com "object.stream is not a function".
+          new Response('%PDF', {
             status: 200,
             headers: {
+              'Content-Type': 'application/pdf',
               'Content-Disposition': 'attachment; filename="DCAF-relatorio.pdf"',
             },
           }),

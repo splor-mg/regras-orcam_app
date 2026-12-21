@@ -18,14 +18,9 @@ from reports.erros import detalhe_github, erro_de_leitura, regra_citada
 from reports.pdf import PedidoPdf, gerar_pdf, nome_arquivo, validar_ano
 from reports.texto import tabelas_da_decisao, traduz_celula
 
-_ASPS = Path(
-    '/home/x14808742640/splor-repos/aid-repos/'
-    'regras_teste/rules/DCAF/relatorios/is_asps_desp.json'
-)
-_IBS = Path(
-    '/home/x14808742640/splor-repos/aid-repos/'
-    'regras_teste/rules/DCAF/relatorios/is_ibs.json'
-)
+_FIXTURES = Path(__file__).parent / 'fixtures'
+_ASPS = _FIXTURES / 'is_asps_desp.json'
+_IBS = _FIXTURES / 'is_ibs.json'
 
 
 def _tabela(content: dict, ano: str | None):

@@ -21,7 +21,11 @@ def load_teams(tree: list[dict[str, Any]]) -> list[Equipe]:
 
     equipes: list[Equipe] = []
     for team_id, info in meta_data.items():
-        if not isinstance(team_id, str) or not team_id or not isinstance(info, dict):
+        if (
+            not isinstance(team_id, str)
+            or not team_id
+            or not isinstance(info, dict)
+        ):
             continue
         equipes.append(
             Equipe(

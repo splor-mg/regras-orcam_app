@@ -1,82 +1,129 @@
-# README
+# Regras orçamentárias
 
-Catálogo web para consultar, editar e publicar regras orçamentárias guardadas num repositório GitHub. Destina-se às equipes que mantêm essas regras.
+Catálogo web para consultar, editar e publicar regras orçamentárias guardadas como grafos de decisão (JSON / JDM) num repositório GitHub. As equipes deixam de abrir arquivo por arquivo: a aplicação lista equipes, pacotes e regras, grava as alterações de volta no Git e gera PDF e histórico de versões.
 
-## Context & Problem
+Não há banco de dados neste repositório. O repositório GitHub indicado por `SOURCE_REPO` é a fonte da verdade. A API mantém um catálogo em memória e o atualiza quando alguém grava por aqui ou quando a branch padrão muda no GitHub.
 
-As regras orçamentárias estão em grafos de decisão (JSON) num repositório Git. Alterá-las à mão exige abrir arquivo por arquivo, alinhar versões e montar um relatório legível a partir do grafo.
+## Funcionalidades
 
-* Reúne, num só lugar, equipes, pacotes e regras, no lugar de navegar a árvore do repositório.
-* Quem escreve e quem consulta as regras usa a interface para criar, revisar, excluir e publicar.
-* Registra o que mudou, guarda versões publicadas e gera um PDF do pacote ou das regras escolhidas.
+- Login com a conta GitHub da organização, via GitHub App. Só entra quem é membro da organização configurada em `GH_ORGANIZATION`.
+- Lista equipes e pacotes, cria e renomeia os dois, e ativa ou desativa cada um.
+- Abre o grafo da regra no editor visual (`@gorules/jdm-editor`) e grava o JSON de volta no repositório.
+- Cria, renomeia e exclui regras. A exclusão é recusada quando outra regra do pacote ainda aponta para ela.
+- Publica uma versão (`major` ou `patch`) e consulta versões anteriores, o changelog e as mudanças ainda não publicadas.
+- Agrupa regras em etiquetas (criar, editar, apagar e atribuir).
+- Gera um PDF do pacote ou de regras escolhidas.
+- Administradores da organização mapeiam times do GitHub para equipes do catálogo em Configurações.
 
-> Este projeto lê e grava as regras orçamentárias num repositório GitHub e oferece editor visual, histórico de versões e exportação em PDF, para que as equipes não editem o JSON à mão.
+Alterações de conteúdo só são aceitas na versão `atual` (a branch padrão do repositório de regras). Versões publicadas são somente leitura.
 
-## Features
+## Stack
 
-* Lista equipes, pacotes e as regras de cada pacote.
-* Abre um editor visual da regra e grava a alteração de volta no repositório.
-* Publica uma versão e permite abrir versões anteriores e o histórico de mudanças.
-* Agrupa regras em etiquetas, exclui regras e ativa ou desativa pacotes.
-* Exporta um PDF de uma ou mais regras da versão escolhida.
+**Backend**
 
-## Prerequisites
+- Python 3.13+ (`backend/pyproject.toml`: `>=3.13,<4.0`)
+- [Poetry](https://python-poetry.org/) 2
+- FastAPI, Uvicorn, Pydantic 2
+- `fpdf2` para o PDF, `aiohttp` para baixar blobs em paralelo, `PyJWT` para o JWT do GitHub App, `cachetools` para cache em memória
 
-- [Python 3.13+](https://www.python.org/).
-- [Poetry](https://python-poetry.org/docs/#installation).
-- [Node.js 22+](https://nodejs.org/), para a interface.
+**Frontend**
 
-## Setup
+- React 19, TypeScript, Vite 8
+- React Router 8 e TanStack Query 5
+- Editor de grafos `@gorules/jdm-editor`
+- Vitest e Testing Library
 
-Clone the repo and install dependencies:
+**Infraestrutura**
+
+- Imagem única (`Dockerfile`): build do frontend, API em Python 3.13 e nginx na porta 80
+- `compose.yml` com um serviço `web`, usado pelo EasyPanel
+- Homologação acompanha a branch `dev`; produção acompanha a `main`. O caminho de deploy está em [docs/azure.md](docs/azure.md)
+- CI em `.github/workflows/ci.yml`: Vitest e build do frontend; Ruff e pytest do backend
+
+## Arquitetura
+
+O navegador fala com o nginx (ou, em desenvolvimento, com o Vite). Pedidos em `/api` seguem para a API FastAPI. A API lê e grava `SOURCE_REPO` com um installation token do GitHub App. O login da pessoa usa o mesmo App (Client ID e Client Secret) e grava a sessão em cookies `httponly`.
+
+```mermaid
+flowchart LR
+  browser[Navegador]
+  nginx[nginx ou Vite]
+  api[FastAPI]
+  ghApp[GitHub App]
+  repo[Repositório SOURCE_REPO]
+  org[Organização GitHub]
+
+  browser -->|páginas e /api| nginx
+  nginx -->|sem o prefixo /api| api
+  api -->|installation token| ghApp
+  ghApp --> repo
+  browser -->|OAuth do App| org
+  api -->|identidade e times| org
+```
+
+Detalhe de diretórios, cache e fluxo de gravação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+
+## Pré-requisitos
+
+- Python 3.13 ou superior e Poetry
+- Node.js 22 para a interface. O CI (`.github/workflows/ci.yml`) e a imagem Docker (`FROM node:22`) usam essa mesma linha. O Vite deste projeto exige `^20.19.0` ou `>=22.12.0`.
+
+- Um GitHub App instalado na organização, com permissão de ler e gravar o repositório das regras e de ler membros da organização. Variáveis e cadastro do callback: [docs/CONFIGURACAO.md](docs/CONFIGURACAO.md)
+
+## Rodar manualmente
+
+Na raiz do repositório:
 
 ```bash
-# clone the repo
-git clone git@github.com:splor-mg/regras-orcam_app.git
-cd regras-orcam_app
-
-# backend
 cd backend
-
-# create env file
-printf '%s\n' \
-  'SOURCE_REPO=org/repositorio-das-regras' \
-  'GH_ORGANIZATION=splor-mg' \
-  'FRONTEND_ORIGIN=http://localhost:5173' \
-  'GH_APP_ID=id-do-github-app' \
-  'GH_APP_INSTALLATION_ID=id-da-instalacao' \
-  'GH_APP_PRIVATE_KEY=.github-app.pem' \
-  'GH_APP_CLIENT_ID=client-id-do-github-app' \
-  'GH_APP_CLIENT_SECRET=client-secret-do-github-app' > .env
-
-# install dependencies
 poetry install
+poetry run python main.py
+```
 
-# activate virtual env
-eval $(poetry env activate)
+A API sobe em `http://127.0.0.1:8000`. O `load_dotenv()` lê `backend/.env` quando o processo é iniciado nesse diretório. Modelo das variáveis: [.env.example](.env.example). `SOURCE_REPO` precisa ser a URL do repositório (`https://github.com/dono/repositorio`).
 
-# interface
-cd ../frontend
+> **Atenção:** um valor no formato `dono/repositorio`, sem `https://`, não é interpretado como dono e nome por `backend/load/load_tree.py`. O parser usa `urllib.parse.urlparse`.
+
+Em outro terminal:
+
+```bash
+cd frontend
 npm install
-```
-
-A API lê `SOURCE_REPO` (`dono/repositorio`) de `backend/.env`. Tudo passa pelo GitHub App: instalação (`GH_APP_ID`, `GH_APP_INSTALLATION_ID`, `GH_APP_PRIVATE_KEY`) para ler e gravar o repositório, e Client ID/Secret do mesmo App (`GH_APP_CLIENT_ID`, `GH_APP_CLIENT_SECRET`) para o login. `GH_ORGANIZATION` é o login da organização (só membros entram). No App, cadastre o callback `{FRONTEND_ORIGIN}/api/auth/callback`, ative a identificação de usuários e conceda **Members: Read-only** na organização e **Contents** no repositório. Com o ambiente virtual ativo, em `backend/`:
-
-```bash
-python main.py
-```
-
-A API sobe na porta 8000. A interface, a partir de `frontend/`:
-
-```bash
 npm run dev
 ```
 
-O Vite sobe na porta 5173 e encaminha `/api` para a API.
+O Vite sobe em `http://localhost:5173` e encaminha `/api` para `http://127.0.0.1:8000`, removendo o prefixo `/api` (`frontend/vite.config.ts`).
 
-## Deploy
+Atalhos do backend, dentro de `backend/` com o ambiente do Poetry:
 
-Homologação e produção usam o mesmo `compose.yml`. No EasyPanel, crie um serviço Compose com a fonte Git deste repositório: a máquina de homologação acompanha a branch `dev` e a de produção acompanha a `main`. No domínio do serviço, aponte para `web` na porta 80.
+```bash
+poetry run task lint
+poetry run task test
+```
 
-As variáveis ficam no Environment do serviço, a partir de `.env.example`, com a criação do arquivo `.env` ligada. `FRONTEND_ORIGIN` é a URL pública daquela máquina (`https://...`, sem barra no final). Cadastre `{FRONTEND_ORIGIN}/api/auth/callback` no GitHub App. `GH_APP_PRIVATE_KEY` entra numa linha só, com `\n` no lugar de cada quebra de linha. Esses valores permanecem no painel de cada máquina.
+No frontend: `npm test` e `npm run build`.
 
+## Rodar com Docker
+
+O `compose.yml` descreve o serviço `web` e lê o arquivo `.env` da raiz (não o `backend/.env`). A imagem escuta na porta 80 dentro do container. O arquivo versionado usa `expose`, sem `ports`: no EasyPanel o domínio aponta para essa porta.
+
+Para abrir a mesma imagem na máquina local:
+
+```bash
+docker build -t regras-orcam .
+docker run --rm -p 8080:80 --env-file .env regras-orcam
+```
+
+A interface fica em `http://localhost:8080`. A API continua em `127.0.0.1:8000` só dentro do container; por fora ela aparece em `/api`.
+
+> **Atenção:** `docker compose up` sozinho, com o `compose.yml` atual, não publica a porta 80 no host.
+
+## Documentação
+
+- [Arquitetura](docs/ARQUITETURA.md)
+- [Configuração e variáveis de ambiente](docs/CONFIGURACAO.md)
+- [API](docs/API.md)
+- [Frontend](docs/FRONTEND.md)
+- [Deploy (EasyPanel, branches e CI)](docs/azure.md)
+
+`docs/features/` e `docs/fixes/` são notas de implementação já existentes. `INICIALIZACAO/` descreve a árvore do repositório de regras; o aplicativo não lê essa pasta em tempo de execução.

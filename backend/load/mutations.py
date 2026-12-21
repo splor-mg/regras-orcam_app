@@ -47,6 +47,7 @@ RULE_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*$')
 ETIQUETA_NAME_RE = re.compile(r'^[\w][\w ._-]{0,39}$', re.UNICODE)
 COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 FORBIDDEN_PACKAGE_NAMES = {'_meta', 'changelog'}
+_BARRAS_NO_CAMINHO_META = 2
 DESCRIPTION_MAX = 300
 TYPE_NOVA_REGRA = 'Nova Regra'
 TYPE_EXCLUSAO_REGRA = 'Exclusão de Regra'
@@ -213,7 +214,9 @@ def _publish_tag(tag: str, sha: str) -> None:
     raise last_error
 
 
-def read_changelog(tree: list[dict[str, Any]], team: str, package: str) -> list[dict[str, Any]]:
+def read_changelog(
+    tree: list[dict[str, Any]], team: str, package: str
+) -> list[dict[str, Any]]:
     raw = tree_json(tree, package_changelog_path(team, package))
     if raw is None:
         return []
@@ -350,7 +353,9 @@ def read_team_meta(tree: list[dict[str, Any]], team: str) -> dict[str, Any]:
     return raw
 
 
-def _rule_paths(tree: list[dict[str, Any]], team: str, package: str) -> list[str]:
+def _rule_paths(
+    tree: list[dict[str, Any]], team: str, package: str
+) -> list[str]:
     prefix = package_dir(team, package) + '/'
     nomes: list[str] = []
     for item in tree:
@@ -365,7 +370,9 @@ def _rule_paths(tree: list[dict[str, Any]], team: str, package: str) -> list[str
     return nomes
 
 
-def package_has_rules(tree: list[dict[str, Any]], team: str, package: str) -> bool:
+def package_has_rules(
+    tree: list[dict[str, Any]], team: str, package: str
+) -> bool:
     return bool(_rule_paths(tree, team, package))
 
 
@@ -380,7 +387,10 @@ def validate_package_name(nome: str) -> str:
             'hífen e sublinhado, e não pode ter barra.',
         )
     if valor in FORBIDDEN_PACKAGE_NAMES or valor.startswith('.'):
-        raise AppError(400, f'O nome {valor} não pode ser usado para um pacote.')
+        raise AppError(
+            400,
+            f'O nome {valor} não pode ser usado para um pacote.',
+        )
     return valor
 
 
@@ -419,7 +429,7 @@ def ids_de_pacote(tree: list[dict[str, Any]]) -> set[str]:
             continue
         path = str(item.get('path') or '')
         if (
-            path.count('/') != 2
+            path.count('/') != _BARRAS_NO_CAMINHO_META
             or not path.startswith('rules/')
             or not path.endswith('/_meta.json')
         ):
@@ -708,7 +718,10 @@ def create_rule(
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     if not nome or nome != nome.strip() or '/' in nome:
-        raise AppError(400, 'Nome da regra não pode conter barra nem ficar vazio')
+        raise AppError(
+            400,
+            'Nome da regra não pode conter barra nem ficar vazio',
+        )
     assert_rule_basename_free(tree, team, package, nome)
     path = rule_file_path(team, package, nome)
     if tree_item(tree, path) is not None:
@@ -975,7 +988,11 @@ def update_etiqueta(
     cores: dict[str, str] = dict(meta['etiqueta_cor'])
     if nome not in cores:
         raise AppError(404, 'Etiqueta não encontrada')
-    cor_atual = _validar_cor(str(cores[nome])) if COLOR_RE.fullmatch(str(cores[nome]).strip()) else str(cores[nome])
+    cor_atual = (
+        _validar_cor(str(cores[nome]))
+        if COLOR_RE.fullmatch(str(cores[nome]).strip())
+        else str(cores[nome])
+    )
     destino = nome
     if novo_nome.strip():
         destino = _validar_nome_etiqueta(novo_nome, cores, ignore=nome)
@@ -1005,7 +1022,9 @@ def update_etiqueta(
             'author': actor.nome,
             'type': TYPE_ALTERACAO_ETIQUETA,
             'target': destino,
-            'description': _descricao_alteracao(nome, destino, cor_atual, nova_cor),
+            'description': _descricao_alteracao(
+                nome, destino, cor_atual, nova_cor
+            ),
         },
         f'Altera etiqueta {nome}',
     )
@@ -1118,7 +1137,7 @@ def publish_version(
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
     assert_package_active(tree, team, package)
-    if bump not in ('major', 'patch'):
+    if bump not in {'major', 'patch'}:
         raise AppError(400, f'Tipo de versão inválido: {bump}')
     changelog_path = package_changelog_path(team, package)
     entries = read_changelog(tree, team, package)
