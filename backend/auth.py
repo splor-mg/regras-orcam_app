@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +25,10 @@ _HTTP_PROIBIDO = 403
 _HTTP_AUSENTE = 404
 _cache: TTLCache[str, IdentidadeGithub] = TTLCache(maxsize=200, ttl=_CACHE_TTL)
 _lock = threading.Lock()
+_REFRESH_REUSO_S = 60.0
+_refresh_guard = threading.Lock()
+_refresh_travas: dict[str, threading.Lock] = {}
+_refresh_pronto: dict[str, tuple['TokensUsuario', float]] = {}
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -128,6 +134,84 @@ def renovar_tokens(refresh_token: str) -> TokensUsuario:
     })
 
 
+def _trava_do_refresh(refresh_token: str) -> threading.Lock:
+    with _refresh_guard:
+        trava = _refresh_travas.get(refresh_token)
+        if trava is None:
+            trava = threading.Lock()
+            _refresh_travas[refresh_token] = trava
+        return trava
+
+
+def _tokens_reusaveis(refresh_token: str) -> TokensUsuario | None:
+    with _refresh_guard:
+        guardado = _refresh_pronto.get(refresh_token)
+    if guardado is None:
+        return None
+    tokens, ate = guardado
+    if ate <= time.monotonic():
+        return None
+    return tokens
+
+
+def renovar_uma_vez(refresh_token: str) -> TokensUsuario:
+    """Um refresh em voo por valor de refresh token.
+
+    A aba que perde a corrida reusa o par novo. Sem isso, o GitHub
+    recusa o refresh já girado e a resposta apaga a sessão da outra aba.
+    """
+    trava = _trava_do_refresh(refresh_token)
+    with trava:
+        pronto = _tokens_reusaveis(refresh_token)
+        if pronto is not None:
+            return pronto
+        try:
+            tokens = renovar_tokens(refresh_token)
+        except SessaoInvalida:
+            pronto = _tokens_reusaveis(refresh_token)
+            if pronto is not None:
+                return pronto
+            raise
+        agora = time.monotonic()
+        with _refresh_guard:
+            _refresh_pronto[refresh_token] = (
+                tokens,
+                agora + _REFRESH_REUSO_S,
+            )
+            vencidos = [
+                chave
+                for chave, (_tokens, ate) in _refresh_pronto.items()
+                if ate <= agora
+            ]
+            for chave in vencidos:
+                _refresh_pronto.pop(chave, None)
+        return tokens
+
+
+def revogar_token(access_token: str) -> None:
+    """Revoga um access ou refresh token do OAuth. 404 é token já ausente."""
+    client_id, client_secret, _ = _credenciais()
+    caminho = urllib.parse.quote(client_id, safe='')
+    url = f'https://api.github.com/applications/{caminho}/token'
+    corpo = json.dumps({'access_token': access_token}).encode()
+    credencial = base64.b64encode(
+        f'{client_id}:{client_secret}'.encode()
+    ).decode()
+    status, _, _ = _abrir(
+        None,
+        url,
+        data=corpo,
+        headers={
+            'Authorization': f'Basic {credencial}',
+            'Content-Type': 'application/json',
+        },
+        method='DELETE',
+    )
+    if status == _HTTP_AUSENTE or status < _HTTP_ERRO:
+        return
+    raise GitHubError(status, 'Falha ao revogar o token no GitHub.')
+
+
 def _pedir_tokens(corpo: dict[str, str]) -> TokensUsuario:
     body = json.dumps(corpo).encode()
     status, _, raw = _abrir(
@@ -150,11 +234,12 @@ def _pedir_tokens(corpo: dict[str, str]) -> TokensUsuario:
     return TokensUsuario(access_token=token, refresh_token=refresh)
 
 
-def identidade(token: str) -> IdentidadeGithub:
-    with _lock:
-        guardada = _cache.get(token)
-    if guardada is not None:
-        return guardada
+def identidade(token: str, *, usar_cache: bool = True) -> IdentidadeGithub:
+    if usar_cache:
+        with _lock:
+            guardada = _cache.get(token)
+        if guardada is not None:
+            return guardada
     _, _, org = _credenciais()
     perfil = _json(token, '/user')
     filiacao = _filiacao(token, org)
@@ -281,6 +366,7 @@ def _abrir(
     url: str,
     data: bytes | None = None,
     headers: dict[str, str] | None = None,
+    method: str | None = None,
 ) -> tuple[int, Any, bytes]:
     req_headers = {
         'User-Agent': 'regras-orcam-app',
@@ -292,7 +378,9 @@ def _abrir(
         req_headers['X-GitHub-Api-Version'] = '2022-11-28'
     if headers:
         req_headers.update(headers)
-    request = urllib.request.Request(url, data=data, headers=req_headers)
+    request = urllib.request.Request(
+        url, data=data, headers=req_headers, method=method
+    )
     try:
         with _opener.open(request, timeout=30) as response:
             return response.status, response.headers, response.read()

@@ -127,10 +127,10 @@ def github_request(
                 504, f'Falha de rede ao chamar {method} {url}: {retry_exc}'
             ) from retry_exc
     if status >= _HTTP_ERROR:
-        detail = raw.decode(errors='replace')
+        caminho = path.split('?', 1)[0]
         raise GitHubError(
             status,
-            f'Falha ao chamar {method} {url}: {status} {detail}',
+            f'Falha ao chamar {method} {caminho}: {status}',
         )
     if not raw:
         return None

@@ -87,10 +87,8 @@ def _pedir_installation_token() -> tuple[str, float]:
             bruto = resposta.read()
             status = resposta.status
     except urllib.error.HTTPError as exc:
-        detalhe = exc.read().decode(errors='replace')[:300]
         raise TokenAppErro(
-            f'GitHub App recusou o installation token '
-            f'({exc.code}): {detalhe}'
+            f'GitHub App recusou o installation token ({exc.code}).'
         ) from exc
     except urllib.error.URLError as exc:
         raise TokenAppErro(

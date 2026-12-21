@@ -717,11 +717,8 @@ def create_rule(
     descricao: str = '',
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
-    if not nome or nome != nome.strip() or '/' in nome:
-        raise AppError(
-            400,
-            'Nome da regra não pode conter barra nem ficar vazio',
-        )
+    nome = validar_nome_arquivo_regra(nome)
+    jdm = validar_jdm(jdm)
     assert_rule_basename_free(tree, team, package, nome)
     path = rule_file_path(team, package, nome)
     if tree_item(tree, path) is not None:
@@ -770,6 +767,8 @@ def save_rule(
     descricao: str | None = None,
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
+    nome = validar_nome_arquivo_regra(nome)
+    jdm = validar_jdm(jdm)
     path = rule_file_path(team, package, nome)
     if tree_item(tree, path) is None:
         raise AppError(404, 'Regra não encontrada')
@@ -810,6 +809,7 @@ def delete_rule(
     latest: str | None,
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
+    nome = validar_nome_arquivo_regra(nome)
     src = rule_file_path(team, package, nome)
     if tree_item(tree, src) is None:
         raise AppError(404, 'Regra não encontrada')
@@ -858,7 +858,8 @@ def rename_rule(
     latest: str | None,
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
-    novo = validate_rule_name(novo_nome)
+    nome = validar_nome_arquivo_regra(nome)
+    novo = validar_nome_arquivo_regra(novo_nome)
     if novo == nome:
         raise AppError(400, 'Nada para alterar nesta regra.')
     src = rule_file_path(team, package, nome)
@@ -1246,6 +1247,61 @@ def validate_rule_name(nome: str) -> str:
             400, f'O nome {valor} não pode ser usado para uma regra.'
         )
     return valor
+
+
+_ID_RE = re.compile(r'^[0-9a-f]{16}$')
+_RESERVADOS_REGRA = {'_meta', '_acessos', 'changelog'}
+_JDM_MAX_BYTES = 1_000_000
+_JDM_MAX_DEPTH = 32
+_JDM_MAX_NOS = 2_000
+
+
+def validar_id_caminho(valor: str) -> str:
+    """Id de equipe ou pacote vindo da URL: 16 hex, como `novo_id`."""
+    if not _ID_RE.fullmatch(valor):
+        raise AppError(400, 'Identificador inválido.')
+    return valor
+
+
+def validar_nome_arquivo_regra(nome: str) -> str:
+    valor = validate_rule_name(nome)
+    if (
+        valor in _RESERVADOS_REGRA
+        or '/' in valor
+        or '\\' in valor
+        or '..' in valor
+    ):
+        raise AppError(
+            400, f'O nome {valor} não pode ser usado para uma regra.'
+        )
+    if '\x00' in valor:
+        raise AppError(400, 'Nome da regra inválido.')
+    return valor
+
+
+def validar_jdm(jdm: dict[str, Any]) -> dict[str, Any]:
+    bruto = json.dumps(jdm, ensure_ascii=False).encode()
+    if len(bruto) > _JDM_MAX_BYTES:
+        raise AppError(413, 'O grafo excede o tamanho permitido.')
+
+    def caminhar(item: Any, nivel: int) -> None:
+        if nivel > _JDM_MAX_DEPTH:
+            raise AppError(400, 'O grafo está profundo demais.')
+        if isinstance(item, dict):
+            for filho in item.values():
+                caminhar(filho, nivel + 1)
+        elif isinstance(item, list):
+            for filho in item:
+                caminhar(filho, nivel + 1)
+
+    caminhar(jdm, 0)
+    nos = jdm.get('nodes')
+    nos_demais = nos is not None and (
+        not isinstance(nos, list) or len(nos) > _JDM_MAX_NOS
+    )
+    if nos_demais:
+        raise AppError(400, 'O grafo tem nós demais.')
+    return jdm
 
 
 def assert_team_name_free(

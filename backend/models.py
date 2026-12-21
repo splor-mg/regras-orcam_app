@@ -1,6 +1,10 @@
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Entrada(BaseModel):
+    model_config = ConfigDict(extra='forbid')
 
 
 class Usuario(BaseModel):
@@ -42,51 +46,51 @@ class RegraJDM(BaseModel):
     jdm: dict[str, Any]
 
 
-class CreatePackagePayload(BaseModel):
-    nome: str
+class CreatePackagePayload(_Entrada):
+    nome: str = Field(max_length=80)
     descricao: str = Field(default='', max_length=300)
 
 
-class CreateRulePayload(BaseModel):
-    nome: str
+class CreateRulePayload(_Entrada):
+    nome: str = Field(max_length=80)
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
     descricao: str = Field(default='', max_length=300)
 
 
-class SaveRulePayload(BaseModel):
+class SaveRulePayload(_Entrada):
     jdm: dict[str, Any]
     description: str = Field(min_length=1, max_length=500)
     importante: bool = False
     descricao: str | None = Field(default=None, max_length=300)
 
 
-class PublishVersionPayload(BaseModel):
+class PublishVersionPayload(_Entrada):
     bump: Literal['major', 'patch'] = 'patch'
 
 
-class NomePayload(BaseModel):
-    nome: str
+class NomePayload(_Entrada):
+    nome: str = Field(max_length=80)
     description: str = Field(min_length=1, max_length=500)
 
 
-class CreateEtiquetaPayload(BaseModel):
-    nome: str
+class CreateEtiquetaPayload(_Entrada):
+    nome: str = Field(max_length=80)
     cor: str
 
 
-class UpdateEtiquetaPayload(BaseModel):
-    nome: str
-    novo_nome: str = ''
+class UpdateEtiquetaPayload(_Entrada):
+    nome: str = Field(max_length=80)
+    novo_nome: str = Field(default='', max_length=80)
     cor: str = ''
 
 
-class DeleteEtiquetaPayload(BaseModel):
-    nome: str
+class DeleteEtiquetaPayload(_Entrada):
+    nome: str = Field(max_length=80)
 
 
-class AssignEtiquetaPayload(BaseModel):
-    nome: str
+class AssignEtiquetaPayload(_Entrada):
+    nome: str = Field(max_length=80)
     etiqueta: str = ''
 
 
@@ -95,26 +99,26 @@ class Etiquetas(BaseModel):
     etiqueta_regra: dict[str, str]
 
 
-class CreateTeamPayload(BaseModel):
-    nome: str
+class CreateTeamPayload(_Entrada):
+    nome: str = Field(max_length=80)
     descricao: str = Field(default='', max_length=300)
 
 
-class UpdateTeamPayload(BaseModel):
-    nome: str
+class UpdateTeamPayload(_Entrada):
+    nome: str = Field(max_length=80)
     descricao: str = Field(default='', max_length=300)
 
 
-class UpdatePackagePayload(BaseModel):
-    nome: str
+class UpdatePackagePayload(_Entrada):
+    nome: str = Field(max_length=80)
     descricao: str = Field(default='', max_length=300)
 
 
-class RenameRulePayload(BaseModel):
-    nome: str
+class RenameRulePayload(_Entrada):
+    nome: str = Field(max_length=80)
 
 
-class AcessoLinha(BaseModel):
+class AcessoLinha(_Entrada):
     id: int
     rotulo: str = ''
     equipes: list[str] = Field(default_factory=list)
@@ -131,7 +135,7 @@ class AcessosResposta(BaseModel):
     equipes_ativas: list[EquipeOpcao]
 
 
-class SalvarAcessosPayload(BaseModel):
+class SalvarAcessosPayload(_Entrada):
     linhas: list[AcessoLinha]
 
 

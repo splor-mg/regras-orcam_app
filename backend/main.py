@@ -1,6 +1,7 @@
 import asyncio
 import binascii
 import json
+import os
 import secrets
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
@@ -51,6 +52,8 @@ from load.mutations import (
     pending_entries,
     read_package_meta,
     read_package_meta_at,
+    validar_id_caminho,
+    validar_nome_arquivo_regra,
 )
 from load.mutations import (
     activate_package as activate_package_op,
@@ -138,14 +141,21 @@ from models import (
 from reports.erros import detalhe_github, erro_de_leitura, regra_citada
 from reports.pdf import PedidoPdf, gerar_pdf, nome_arquivo, validar_ano
 
-app = FastAPI()
+_dev = os.environ.get('APP_ENV') != 'production'
+app = FastAPI(
+    docs_url='/docs' if _dev else None,
+    redoc_url='/redoc' if _dev else None,
+    openapi_url='/openapi.json' if _dev else None,
+)
 
-origins = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-]
+origins = [auth.origem_frontend()]
+if _dev:
+    origins += [
+        'http://localhost:3000',
+        'http://127.0.0.1:3000',
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+    ]
 
 app.add_middleware(
     CORSMiddleware,
@@ -159,9 +169,12 @@ app.add_middleware(
 COOKIE_SESSAO = 'gh_session'
 COOKIE_REFRESH = 'gh_refresh'
 COOKIE_ESTADO = 'gh_state'
-_SESSAO_DIAS = 7
+_SESSAO_HORAS = 8
 _REFRESH_DIAS = 180
+_MAX_REGRAS_PDF = 40
+_MUTACOES = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
 _ROTAS_PUBLICAS = {'/auth/login', '/auth/callback', '/auth/logout'}
+_ORIGEM_LIVRE = {'/auth/login', '/auth/callback'}
 _usuario_ctx: ContextVar[Usuario | None] = ContextVar('usuario', default=None)
 _token_ctx: ContextVar[str | None] = ContextVar('gh_token', default=None)
 _org_ctx: ContextVar[str] = ContextVar('org_nome', default='')
@@ -199,36 +212,47 @@ def montar_usuario_atual(ident: IdentidadeGithub) -> Usuario:
     return montar_usuario(ident, read_access(dados.tree), ativas)
 
 
+def _cookie_secure() -> bool:
+    return auth.origem_frontend().startswith('https://')
+
+
+def _opcoes_cookie() -> dict[str, Any]:
+    return {
+        'httponly': True,
+        'secure': _cookie_secure(),
+        'samesite': 'lax',
+        'path': '/',
+    }
+
+
 def _gravar_sessao(
     response: Response,
     tokens: auth.TokensUsuario,
 ) -> None:
+    opcoes = _opcoes_cookie()
     response.set_cookie(
         COOKIE_SESSAO,
         tokens.access_token,
-        httponly=True,
-        samesite='lax',
-        path='/',
-        max_age=60 * 60 * 24 * _SESSAO_DIAS,
+        max_age=60 * 60 * _SESSAO_HORAS,
+        **opcoes,
     )
     if tokens.refresh_token:
         response.set_cookie(
             COOKIE_REFRESH,
             tokens.refresh_token,
-            httponly=True,
-            samesite='lax',
-            path='/',
             max_age=60 * 60 * 24 * _REFRESH_DIAS,
+            **opcoes,
         )
 
 
 def _apagar_sessao(response: Response) -> None:
-    response.delete_cookie(COOKIE_SESSAO, path='/')
-    response.delete_cookie(COOKIE_REFRESH, path='/')
+    opcoes = _opcoes_cookie()
+    response.delete_cookie(COOKIE_SESSAO, **opcoes)
+    response.delete_cookie(COOKIE_REFRESH, **opcoes)
 
 
 def _limpar_estado(response: Response) -> None:
-    response.delete_cookie(COOKIE_ESTADO, path='/')
+    response.delete_cookie(COOKIE_ESTADO, **_opcoes_cookie())
 
 
 def _redirecionar_login(erro: str) -> RedirectResponse:
@@ -255,7 +279,7 @@ def _carregar_identidade(
 def _renovar_sessao(
     refresh: str,
 ) -> tuple[str, IdentidadeGithub, Usuario, auth.TokensUsuario]:
-    tokens = auth.renovar_tokens(refresh)
+    tokens = auth.renovar_uma_vez(refresh)
     ident, usuario = _carregar_identidade(tokens.access_token)
     return tokens.access_token, ident, usuario, tokens
 
@@ -351,6 +375,26 @@ async def sem_cache_na_api(request: Request, call_next):
     return response
 
 
+def _mesma_origem(request: Request) -> bool:
+    if request.method not in _MUTACOES:
+        return True
+    permitida = auth.origem_frontend()
+    origem = request.headers.get('origin')
+    if origem:
+        return origem == permitida
+    referer = request.headers.get('referer', '')
+    return referer == permitida or referer.startswith(f'{permitida}/')
+
+
+@app.middleware('http')
+async def exige_origem(request: Request, call_next):
+    if request.url.path in _ORIGEM_LIVRE:
+        return await call_next(request)
+    if not _mesma_origem(request):
+        return JSONResponse({'detail': 'Origem recusada.'}, status_code=403)
+    return await call_next(request)
+
+
 @app.get('/auth/login')
 def login_github():
     try:
@@ -362,10 +406,8 @@ def login_github():
     response.set_cookie(
         COOKIE_ESTADO,
         state,
-        httponly=True,
-        samesite='lax',
-        path='/',
         max_age=600,
+        **_opcoes_cookie(),
     )
     return response
 
@@ -405,7 +447,19 @@ def callback_github(
 
 
 @app.post('/auth/logout', status_code=204)
-def logout_github():
+def logout_github(request: Request):
+    access = request.cookies.get(COOKIE_SESSAO, '')
+    refresh = request.cookies.get(COOKIE_REFRESH, '')
+    for token in (access, refresh):
+        if not token:
+            continue
+        try:
+            auth.revogar_token(token)
+        except Exception:
+            pass
+    if access:
+        with auth._lock:
+            auth._cache.pop(access, None)
     response = Response(status_code=204)
     _apagar_sessao(response)
     return response
@@ -676,31 +730,74 @@ def _apply_outcome(team: str, package: str, outcome: WriteOutcome) -> Catalogo:
     return _rebuild(tree, versoes)
 
 
+def _recusar_app(exc: AppError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail=exc.detail)
+
+
+def _ids_da_url(*valores: str) -> None:
+    try:
+        for valor in valores:
+            if valor:
+                validar_id_caminho(valor)
+    except AppError as exc:
+        raise _recusar_app(exc) from exc
+
+
+def _nome_de_regra(nome: str) -> str:
+    try:
+        return validar_nome_arquivo_regra(nome)
+    except AppError as exc:
+        raise _recusar_app(exc) from exc
+
+
+def _identidade_sem_cache() -> IdentidadeGithub:
+    try:
+        return auth.identidade(token_da_requisicao(), usar_cache=False)
+    except (
+        auth.SessaoInvalida,
+        auth.ForaDaOrganizacao,
+        auth.PermissaoAppAusente,
+        auth.ConfigAusente,
+        GitHubError,
+    ) as exc:
+        negada = _negar_por_falha(exc)
+        corpo = json.loads(bytes(negada.body))
+        raise HTTPException(
+            status_code=negada.status_code,
+            detail=corpo.get('detail', ''),
+        ) from exc
+
+
 def _run_write(team: str, package: str, builder) -> WriteOutcome:
+    # Ids vazios: criar equipe e gravar acessos, que não vêm da URL.
+    _ids_da_url(team, package)
+    ident = _identidade_sem_cache()
     with _write_lock:
         dados = _catalogo_atual()
+        reset = _usuario_ctx.set(montar_usuario_atual(ident))
         try:
-            outcome = builder(dados)
-        except AppError as exc:
-            raise HTTPException(
-                status_code=exc.status, detail=exc.detail
-            ) from exc
-        except GitHubError as exc:
             try:
-                _reload_from_github()
+                outcome = builder(dados)
+            except AppError as exc:
+                raise _recusar_app(exc) from exc
+            except GitHubError as exc:
+                try:
+                    _reload_from_github()
+                except Exception:
+                    pass
+                raise HTTPException(
+                    status_code=502,
+                    detail='Falha ao gravar no repositório GitHub.',
+                ) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            try:
+                _apply_outcome(team, package, outcome)
             except Exception:
-                pass
-            raise HTTPException(
-                status_code=502,
-                detail='Falha ao gravar no repositório GitHub.',
-            ) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        try:
-            _apply_outcome(team, package, outcome)
-        except Exception:
-            _reload_from_github()
-        return outcome
+                _reload_from_github()
+            return outcome
+        finally:
+            _usuario_ctx.reset(reset)
 
 
 def _exigir_atual(version: str) -> None:
@@ -713,6 +810,8 @@ def _exigir_atual(version: str) -> None:
 
 @app.get('/teams', response_model=list[Equipe])
 def get_teams():
+    # TODO: se equipes forem compartimentos, restringir esta leitura
+    # a admin ou a usuario.equipes e responder 404.
     return catalogo().equipes
 
 
@@ -856,10 +955,11 @@ def get_rule_page(
     version: str,
     name: str = Query(..., min_length=1),
 ):
+    nome = _nome_de_regra(name)
     dados = catalogo()
     pacote = _pacote(dados, team_name, package_name)
     regras = regras_da_versao(dados, pacote, version, ativas_apenas=False)
-    regra = _regra(regras, name)
+    regra = _regra(regras, nome)
     return RegraJDM(regra=regra, jdm=_catalogo_jdm_by_sha(regra))
 
 
@@ -899,8 +999,7 @@ def delete_rule(
     payload: NomePayload,
 ):
     _exigir_atual(version)
-    if not payload.nome.strip() or payload.nome.strip() != payload.nome:
-        raise HTTPException(status_code=400, detail='Nome da regra inválido')
+    _nome_de_regra(payload.nome)
     outcome = _run_write(
         team_name,
         package_name,
@@ -1067,6 +1166,7 @@ def save_rule(
     name: str = Query(..., min_length=1),
 ):
     _exigir_atual(version)
+    _nome_de_regra(name)
     outcome = _run_write(
         team_name,
         package_name,
@@ -1095,6 +1195,8 @@ def rename_rule(
     name: str = Query(..., min_length=1),
 ):
     _exigir_atual(version)
+    _nome_de_regra(name)
+    _nome_de_regra(payload.nome)
     outcome = _run_write(
         team_name,
         package_name,
@@ -1119,12 +1221,7 @@ def create_rule(
     payload: CreateRulePayload,
 ):
     _exigir_atual(version)
-    if (
-        not payload.nome.strip()
-        or payload.nome.strip() != payload.nome
-        or '/' in payload.nome
-    ):
-        raise HTTPException(status_code=400, detail='Nome da regra inválido')
+    _nome_de_regra(payload.nome)
     outcome = _run_write(
         team_name,
         package_name,
@@ -1247,6 +1344,11 @@ async def get_report_pdf(
     rule: list[str] = Query(default_factory=list),
     year: int | None = None,
 ):
+    if len(rule) > _MAX_REGRAS_PDF:
+        raise HTTPException(
+            status_code=422,
+            detail=(f'O relatório aceita no máximo {_MAX_REGRAS_PDF} regras.'),
+        )
     try:
         ano = validar_ano(year)
     except ValueError as exc:
