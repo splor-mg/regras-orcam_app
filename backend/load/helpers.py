@@ -127,10 +127,10 @@ def github_request(
                 504, f'Falha de rede ao chamar {method} {url}: {retry_exc}'
             ) from retry_exc
     if status >= _HTTP_ERROR:
-        detail = raw.decode(errors='replace')
+        caminho = path.split('?', 1)[0]
         raise GitHubError(
             status,
-            f'Falha ao chamar {method} {url}: {status} {detail}',
+            f'Falha ao chamar {method} {caminho}: {status}',
         )
     if not raw:
         return None
@@ -185,10 +185,9 @@ async def _baixar_blob_uma_vez(
     async with session.get(url) as response:
         raw = await response.read()
         if response.status >= _HTTP_ERROR:
-            detail = raw.decode(errors='replace')
             raise GitHubError(
                 response.status,
-                f'Falha ao chamar GET {url}: {response.status} {detail}',
+                f'Falha ao chamar GET {url}: {response.status}',
             )
         blob = json.loads(raw)
     if not isinstance(blob, dict) or 'content' not in blob:

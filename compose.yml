@@ -6,8 +6,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      APP_ENV: ${APP_ENV:-production}
     expose:
-      - "80"
+      - "8080"
     healthcheck:
       test:
         - CMD
@@ -16,7 +18,7 @@ services:
         - |
           import urllib.error
           import urllib.request
-          urllib.request.urlopen("http://127.0.0.1/", timeout=3)
+          urllib.request.urlopen("http://127.0.0.1:8080/", timeout=3)
           try:
               urllib.request.urlopen("http://127.0.0.1:8000/auth/me", timeout=3)
           except urllib.error.HTTPError as exc:

@@ -3,7 +3,7 @@ set -eu
 
 cd /app/backend
 
-uvicorn main:app --host 127.0.0.1 --port 8000 &
+uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log &
 api_pid=$!
 
 nginx -g 'daemon off;' &

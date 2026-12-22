@@ -102,5 +102,6 @@ describe('AuthProvider', () => {
     expect(await screen.findByText('Bia')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'sair' }))
     expect(await screen.findByText('anonimo')).toBeInTheDocument()
+    expect(api.endSession).toHaveBeenCalledOnce()
   })
 })

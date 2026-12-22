@@ -21,7 +21,7 @@ ENV POETRY_VIRTUALENVS_CREATE=false \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1
 
-RUN pip install --no-cache-dir "poetry==2.4.1"
+RUN pip install --no-cache-dir --upgrade 'pip>=26.2' 'poetry==2.4.1'
 
 WORKDIR /app/backend
 
@@ -36,8 +36,29 @@ COPY backend/reports ./reports
 COPY --from=frontend /app/frontend/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN useradd --system --uid 10001 --home /app --shell /usr/sbin/nologin app \
+    && mkdir -p \
+        /var/cache/nginx \
+        /var/log/nginx \
+        /var/lib/nginx \
+        /run \
+        /tmp/nginx/client_body \
+        /tmp/nginx/proxy \
+        /tmp/nginx/fastcgi \
+        /tmp/nginx/uwsgi \
+        /tmp/nginx/scgi \
+    && chown -R app:app \
+        /app \
+        /usr/share/nginx/html \
+        /var/cache/nginx \
+        /var/log/nginx \
+        /var/lib/nginx \
+        /run \
+        /tmp/nginx \
+    && chmod +x /entrypoint.sh
 
-EXPOSE 80
+USER app
+
+EXPOSE 8080
 
 ENTRYPOINT ["/entrypoint.sh"]
