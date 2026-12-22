@@ -35,7 +35,7 @@ Alterações de conteúdo só são aceitas na versão `atual` (a branch padrão 
 
 **Infraestrutura**
 
-- Imagem única (`Dockerfile`): build do frontend, API em Python 3.13 e nginx na porta 80
+- Imagem única (`Dockerfile`): build do frontend, API em Python 3.13 e nginx na porta 8080
 - `compose.yml` com um serviço `web`, usado pelo EasyPanel
 - Homologação acompanha a branch `dev`; produção acompanha a `main`. O caminho de deploy está em [docs/azure.md](docs/azure.md)
 - CI em `.github/workflows/ci.yml`: Vitest e build do frontend; Ruff e pytest do backend
@@ -61,7 +61,7 @@ flowchart LR
   api -->|identidade e times| org
 ```
 
-Detalhe de diretórios, cache e fluxo de gravação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+Detalhe de diretórios, cache e fluxo de gravação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md). O contrato e o verificador do repositório de regras estão em [docs/integridade-repositorio.md](docs/integridade-repositorio.md).
 
 ## Pré-requisitos
 
@@ -105,18 +105,18 @@ No frontend: `npm test` e `npm run build`.
 
 ## Rodar com Docker
 
-O `compose.yml` descreve o serviço `web` e lê o arquivo `.env` da raiz (não o `backend/.env`). A imagem escuta na porta 80 dentro do container. O arquivo versionado usa `expose`, sem `ports`: no EasyPanel o domínio aponta para essa porta.
+O `compose.yml` descreve o serviço `web` e lê o arquivo `.env` da raiz (não o `backend/.env`). A imagem escuta na porta 8080 dentro do container. O arquivo versionado usa `expose`, sem `ports`: no EasyPanel o domínio aponta para essa porta.
 
 Para abrir a mesma imagem na máquina local:
 
 ```bash
 docker build -t regras-orcam .
-docker run --rm -p 8080:80 --env-file .env regras-orcam
+docker run --rm -p 8080:8080 --env-file .env regras-orcam
 ```
 
 A interface fica em `http://localhost:8080`. A API continua em `127.0.0.1:8000` só dentro do container; por fora ela aparece em `/api`.
 
-> **Atenção:** `docker compose up` sozinho, com o `compose.yml` atual, não publica a porta 80 no host.
+> **Atenção:** `docker compose up` sozinho, com o `compose.yml` atual, não publica a porta 8080 no host.
 
 ## Documentação
 

@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      APP_ENV: ${APP_ENV:-production}
     expose:
       - "8080"
     healthcheck:

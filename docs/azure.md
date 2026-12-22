@@ -52,7 +52,7 @@ Cada máquina tem o seu próprio EasyPanel, o seu próprio app e o seu próprio 
 
 A receita de construção é a mesma porque os dois arquivos estão neste repositório e as duas máquinas constroem a partir do commit da branch que cada uma acompanha. O commit de `dev` e o commit de `main` podem ser diferentes. Por isso o site de homologação e o site oficial podem mostrar versões diferentes do programa ao mesmo tempo. Eles ficam iguais no instante em que `main` recebe exatamente os commits que estão em `dev`.
 
-No painel, o domínio do app aponta para o serviço `web` na porta 80. Essa porta é a porta HTTP em que o nginx escuta dentro do container. O navegador usa o endereço público da máquina. O EasyPanel entrega esse tráfego ao serviço `web`.
+No painel, o domínio do app aponta para o serviço `web` na porta 8080. Essa porta é a porta HTTP em que o nginx escuta dentro do container. O navegador usa o endereço público da máquina. O EasyPanel entrega esse tráfego ao serviço `web`.
 
 ## Do código novo até o site oficial
 
@@ -133,10 +133,10 @@ Homologação e produção seguem os mesmos passos. Muda a máquina e a branch o
 2. Quando a branch muda, o painel baixa esse commit.
 3. Ele sobe o que está descrito em `compose.yml`: construir o serviço `web` com o `Dockerfile` e iniciar o container com reinício automático (`restart: unless-stopped`).
 4. A construção tem dois estágios, escritos no `Dockerfile`. No primeiro, as dependências da interface são instaladas e `npm run build` gera os arquivos estáticos. No segundo, a imagem final instala a API Python, o nginx e as fontes usadas na geração de PDF, copia o código da API, copia os arquivos estáticos para a pasta que o nginx serve e copia `nginx.conf` e `entrypoint.sh`.
-5. Ao iniciar, `entrypoint.sh` sobe a API com uvicorn em `127.0.0.1:8000` e sobe o nginx em primeiro plano. O nginx escuta na porta 80. Pedidos à raiz e às páginas da interface saem dos arquivos estáticos. Pedidos a `/api/` são repassados à API. O container publica só a porta 80. A porta 8000 fica interna.
-6. O healthcheck definido em `compose.yml` roda dentro do container. Um script Python tenta abrir `http://127.0.0.1/` e `http://127.0.0.1:8000/auth/me`. A página inicial precisa responder. Na rota da API, uma resposta de código menor que 500 conta como sucesso: sem sessão, `/auth/me` responde com erro de autenticação, e isso basta para mostrar que o processo da API está de pé. Código 500 ou maior, ou falha de conexão, faz o healthcheck falhar. Docker marca então o container como unhealthy. O intervalo é de 30 segundos, com 20 segundos de folga na subida, timeout de 5 segundos e 3 tentativas.
+5. Ao iniciar, `entrypoint.sh` sobe a API com uvicorn em `127.0.0.1:8000` e sobe o nginx em primeiro plano. O nginx escuta na porta 8080. Pedidos à raiz e às páginas da interface saem dos arquivos estáticos. Pedidos a `/api/` são repassados à API. O container publica só a porta 8080. A porta 8000 fica interna.
+6. O healthcheck definido em `compose.yml` roda dentro do container. Um script Python tenta abrir `http://127.0.0.1:8080/` e `http://127.0.0.1:8000/auth/me`. A página inicial precisa responder. Na rota da API, uma resposta de código menor que 500 conta como sucesso: sem sessão, `/auth/me` responde com erro de autenticação, e isso basta para mostrar que o processo da API está de pé. Código 500 ou maior, ou falha de conexão, faz o healthcheck falhar. Docker marca então o container como unhealthy. O intervalo é de 30 segundos, com 20 segundos de folga na subida, timeout de 5 segundos e 3 tentativas.
 
-O domínio configurado no app aponta para `web` na porta 80. Visitantes usam o endereço público daquela máquina. Esse endereço é o valor de `FRONTEND_ORIGIN` no painel da mesma máquina.
+O domínio configurado no app aponta para `web` na porta 8080. Visitantes usam o endereço público daquela máquina. Esse endereço é o valor de `FRONTEND_ORIGIN` no painel da mesma máquina.
 
 ## Variáveis de ambiente
 
@@ -177,7 +177,7 @@ Na máquina de homologação:
 - o app Compose usa este repositório;
 - a branch acompanhada é `dev`;
 - o deploy automático está ligado;
-- o domínio aponta para o serviço `web` na porta 80;
+- o domínio aponta para o serviço `web` na porta 8080;
 - as variáveis são as da homologação, com `FRONTEND_ORIGIN` igual ao endereço público dessa máquina.
 
 Na máquina de produção:
@@ -185,10 +185,10 @@ Na máquina de produção:
 - o app Compose usa este repositório;
 - a branch acompanhada é `main`;
 - o deploy automático está ligado;
-- o domínio aponta para o serviço `web` na porta 80;
+- o domínio aponta para o serviço `web` na porta 8080;
 - as variáveis são as de produção, com `FRONTEND_ORIGIN` igual ao endereço público dessa máquina.
 
-No repositório, o serviço do `compose.yml` se chama `web` e expõe a porta 80, porque é esse o alvo do domínio nas duas máquinas.
+No repositório, o serviço do `compose.yml` se chama `web` e expõe a porta 8080, porque é esse o alvo do domínio nas duas máquinas.
 
 ## Quando o fluxo deixa de ser este
 
@@ -199,7 +199,7 @@ Cada item abaixo é um desvio concreto e o efeito visível.
 - Alguém faz push direto em `dev` ou em `main`. A máquina correspondente implanta sem esperar a verificação do pull request.
 - A regra da branch que exige `frontend` e `backend` é removida. O merge passa a ser possível com tarefa falha, e o merge implanta esse commit.
 - O deploy automático é desligado. A branch muda no GitHub e o site daquela máquina fica no commit que estava no ar.
-- O domínio deixa de apontar para `web` na porta 80, ou o serviço no `compose.yml` deixa de se chamar `web` ou deixa de expor a porta 80. O build pode terminar e o endereço público deixa de chegar ao nginx.
+- O domínio deixa de apontar para `web` na porta 8080, ou o serviço no `compose.yml` deixa de se chamar `web` ou deixa de expor a porta 8080. O build pode terminar e o endereço público deixa de chegar ao nginx.
 - `FRONTEND_ORIGIN` fica diferente do endereço público daquela máquina, ou o callback correspondente não está cadastrado no GitHub App. O site abre e o login falha ou volta para outro endereço.
 - As variáveis de uma máquina são coladas na outra. Homologação e produção passam a compartilhar endereço de login ou repositório de regras.
 

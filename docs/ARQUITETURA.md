@@ -9,7 +9,7 @@ A aplicação é um catálogo sobre um repositório Git. Equipes, pacotes, regra
 ├── Dockerfile              # frontend (node:22) + API Python 3.13 + nginx
 ├── compose.yml             # serviço web para o EasyPanel
 ├── nginx.conf              # / entrega o build; /api/ vai para a API
-├── entrypoint.sh           # uvicorn em 127.0.0.1:8000 e nginx na porta 80
+├── entrypoint.sh           # uvicorn em 127.0.0.1:8000 e nginx na porta 8080
 ├── .env.example            # variáveis de homologação e produção
 ├── pyproject.toml          # Commitizen e pre-commit na raiz (não é a API)
 ├── .github/workflows/ci.yml
@@ -49,14 +49,14 @@ O conteúdo das regras fica em `rules/{equipe}/{pacote}/`. Metadados do pacote e
 
 ## Decisões
 
-**Um processo, uma imagem.** `entrypoint.sh` sobe o Uvicorn em `127.0.0.1:8000` e o nginx na porta 80. O nginx (`nginx.conf`) serve `frontend/dist` e faz proxy de `/api/` para a API, tirando o prefixo. O limite de corpo é 20 MB. O timeout de leitura do proxy é 120 s.
+**Um processo, uma imagem.** `entrypoint.sh` sobe o Uvicorn em `127.0.0.1:8000` e o nginx na porta 8080. O nginx (`nginx.conf`) serve `frontend/dist` e faz proxy de `/api/` para a API, tirando o prefixo. O limite de corpo é 2 MB. O timeout de leitura do proxy é 120 s.
 
 **Dois tokens do GitHub, com papéis diferentes.**
 
 - Installation token (`github_app.py`): JWT RS256 assinado com `GH_APP_PRIVATE_KEY`, trocado em `/app/installations/{id}/access_tokens`. Serve para ler a árvore e gravar commits. Fica em memória e é renovado quando faltam menos de 5 minutos para expirar.
 - Token do usuário (`auth.py`): o fluxo OAuth do próprio GitHub App (`GH_APP_CLIENT_ID` / `GH_APP_CLIENT_SECRET`), com `scope=offline_access`. Serve para saber quem está logado, se a conta pertence à organização e quais times ela integra. Não é o token que grava o repositório de regras.
 
-**Sessão em cookie, não em header.** `gh_session` (7 dias) e `gh_refresh` (180 dias) são `httponly`, `SameSite=Lax`, `path=/`. O código não marca `Secure`. Um cookie `gh_state` (10 minutos) guarda o `state` do OAuth. Se o access token caduca e ainda há refresh, o middleware renova e regrava os cookies.
+**Sessão em cookie, não em header.** `gh_session` (8 horas, `_SESSAO_HORAS = 8`) e `gh_refresh` (180 dias) são `httponly`, `SameSite=Lax`, `path=/`. A flag `Secure` entra automaticamente quando `FRONTEND_ORIGIN` começa com `https://`; em `http://localhost` ela fica desligada. Um cookie `gh_state` (10 minutos) guarda o `state` do OAuth. Se o access token caduca e ainda há refresh, o middleware renova e regrava os cookies.
 
 **Catálogo em memória.** Na primeira leitura, `catalogo()` baixa a árvore e monta equipes, pacotes, regras e a lista de versões. Cada reconstrução incrementa `revisao`. Um laço no lifespan (`_HEAD_POLL_SECONDS = 15`) compara o SHA da branch padrão; se mudou fora do app, recarrega tudo. O frontend consulta `GET /catalog/revision` a cada 3 s e invalida as queries do TanStack Query quando o número muda.
 
@@ -68,7 +68,7 @@ Caches adicionais, todos no processo:
 
 Gravações passam por um `Lock` (`_write_lock`). O resultado do commit é aplicado na árvore em memória (`_apply_outcome`). Se o GitHub falha, a API tenta recarregar a árvore e responde 502.
 
-**Autorização no momento da gravação.** Ler o catálogo exige só sessão válida. Criar ou alterar equipe exige administrador da organização (`assert_admin`). Alterar pacote, regra, etiqueta ou publicar versão exige membro da equipe ou administrador, e equipe ativa (`assert_editor` em `mutations.py`). Pacote inativo bloqueia edição de regras, etiquetas e publicação (409). A tela de configurações (`/settings/acessos`) exige administrador também na leitura.
+**Autorização no momento da gravação.** Ler o catálogo exige só sessão válida: qualquer membro autenticado da organização vê todas as equipes, pacotes, regras e PDFs. Essa leitura compartilhada é decisão intencional de produto. A edição é que fica restrita. Criar ou alterar equipe exige administrador da organização (`assert_admin`). Alterar pacote, regra, etiqueta ou publicar versão exige membro da equipe ou administrador, e equipe ativa (`assert_editor` em `mutations.py`). Pacote inativo bloqueia edição de regras, etiquetas e publicação (409). A tela de configurações (`/settings/acessos`) exige administrador também na leitura.
 
 O vínculo “pessoa → equipes” não é uma lista solta: `access.py` cruza os times do GitHub da pessoa com `rules/_acessos.json`. O e-mail em `Usuario` não vem do perfil; é `{id}+{login}@users.noreply.github.com`.
 

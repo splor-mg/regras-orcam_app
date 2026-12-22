@@ -477,6 +477,7 @@ _historico: TTLCache[tuple[str, str, str], list[Regra]] = TTLCache(
 _catalogo_jdm: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=500, ttl=1800)
 _write_lock = Lock()
 _cache_lock = Lock()
+_pdf_lock = asyncio.Lock()
 _tags_refresh_lock = Lock()
 _tags_refresh_running = False
 _revisao_seq = count(1)
@@ -810,8 +811,8 @@ def _exigir_atual(version: str) -> None:
 
 @app.get('/teams', response_model=list[Equipe])
 def get_teams():
-    # TODO: se equipes forem compartimentos, restringir esta leitura
-    # a admin ou a usuario.equipes e responder 404.
+    # Leitura compartilhada entre membros autenticados da organização:
+    # decisão intencional de produto. Só a escrita é restrita por equipe.
     return catalogo().equipes
 
 
@@ -1141,6 +1142,7 @@ def post_assign_etiqueta(
     payload: AssignEtiquetaPayload,
 ):
     _exigir_atual(version)
+    _nome_de_regra(payload.nome)
     _pacote(catalogo(), team_name, package_name)
     _run_write(
         team_name,
@@ -1353,84 +1355,92 @@ async def get_report_pdf(
         ano = validar_ano(year)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await _pdf_lock.acquire()
     try:
-        alvo = await run_in_threadpool(
-            _alvo_do_pdf, team, package, version, rule
+        try:
+            alvo = await run_in_threadpool(
+                _alvo_do_pdf, team, package, version, rule
+            )
+        except GitHubError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=detalhe_github(exc, 'consultar a versão'),
+            ) from exc
+        try:
+            documentos = await _documentos_pdf(alvo.regras)
+        except GitHubError as exc:
+            nome = regra_citada(alvo.regras, exc)
+            acao = f'baixar a regra {nome}' if nome else 'baixar as regras'
+            raise HTTPException(
+                status_code=502,
+                detail=detalhe_github(exc, acao),
+            ) from exc
+        except (
+            json.JSONDecodeError,
+            UnicodeDecodeError,
+            binascii.Error,
+        ) as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=erro_de_leitura(
+                    alvo.regras,
+                    'A regra {nome} não pôde ser lida: '
+                    'o arquivo no GitHub não é um JSON válido.',
+                    'Uma das regras não pôde ser lida: '
+                    'o arquivo no GitHub não é um JSON válido.',
+                ),
+            ) from exc
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail='Não foi possível recuperar o conteúdo da regra.',
+            ) from exc
+        for nome_regra, jdm in documentos:
+            if not isinstance(jdm, dict):
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f'A regra {nome_regra} não está no formato '
+                        'esperado de um grafo.'
+                    ),
+                )
+        pedido = PedidoPdf(
+            equipe=alvo.equipe,
+            pacote=alvo.pacote,
+            versao=alvo.versao,
+            descricao=alvo.descricao,
+            regras=documentos,
+            capa=alvo.capa,
+            ano=ano,
         )
-    except GitHubError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=detalhe_github(exc, 'consultar a versão'),
-        ) from exc
-    try:
-        documentos = await _documentos_pdf(alvo.regras)
-    except GitHubError as exc:
-        nome = regra_citada(alvo.regras, exc)
-        acao = f'baixar a regra {nome}' if nome else 'baixar as regras'
-        raise HTTPException(
-            status_code=502,
-            detail=detalhe_github(exc, acao),
-        ) from exc
-    except (json.JSONDecodeError, UnicodeDecodeError, binascii.Error) as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=erro_de_leitura(
-                alvo.regras,
-                'A regra {nome} não pôde ser lida: '
-                'o arquivo no GitHub não é um JSON válido.',
-                'Uma das regras não pôde ser lida: '
-                'o arquivo no GitHub não é um JSON válido.',
-            ),
-        ) from exc
-    except KeyError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail='Não foi possível recuperar o conteúdo da regra.',
-        ) from exc
-    for nome_regra, jdm in documentos:
-        if not isinstance(jdm, dict):
+        try:
+            conteudo = await run_in_threadpool(gerar_pdf, pedido)
+        except (AttributeError, TypeError, KeyError, ValueError) as exc:
             raise HTTPException(
                 status_code=422,
-                detail=(
-                    f'A regra {nome_regra} não está no formato '
-                    'esperado de um grafo.'
+                detail=erro_de_leitura(
+                    alvo.regras,
+                    'A regra {nome} não está no formato esperado de um grafo.',
+                    'Uma das regras não está no formato esperado de um grafo.',
                 ),
-            )
-    pedido = PedidoPdf(
-        equipe=alvo.equipe,
-        pacote=alvo.pacote,
-        versao=alvo.versao,
-        descricao=alvo.descricao,
-        regras=documentos,
-        capa=alvo.capa,
-        ano=ano,
-    )
-    try:
-        conteudo = await run_in_threadpool(gerar_pdf, pedido)
-    except (AttributeError, TypeError, KeyError, ValueError) as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=erro_de_leitura(
-                alvo.regras,
-                'A regra {nome} não está no formato esperado de um grafo.',
-                'Uma das regras não está no formato esperado de um grafo.',
-            ),
-        ) from exc
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=erro_de_leitura(
-                alvo.regras,
-                'Não foi possível montar o PDF da regra {nome}.',
-                'Não foi possível montar o PDF destas regras.',
-            ),
-        ) from exc
-    nome = nome_arquivo(alvo.pacote, alvo.versao, alvo.nome_regra, ano)
-    return Response(
-        content=conteudo,
-        media_type='application/pdf',
-        headers={'Content-Disposition': f'attachment; filename="{nome}"'},
-    )
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=erro_de_leitura(
+                    alvo.regras,
+                    'Não foi possível montar o PDF da regra {nome}.',
+                    'Não foi possível montar o PDF destas regras.',
+                ),
+            ) from exc
+        nome = nome_arquivo(alvo.pacote, alvo.versao, alvo.nome_regra, ano)
+        return Response(
+            content=conteudo,
+            media_type='application/pdf',
+            headers={'Content-Disposition': f'attachment; filename="{nome}"'},
+        )
+    finally:
+        _pdf_lock.release()
 
 
 def _exigir_admin() -> Usuario:

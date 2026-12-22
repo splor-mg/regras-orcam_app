@@ -35,12 +35,14 @@ Toda resposta da API recebe `Cache-Control: no-store`.
 
 | Ação | Regra no código |
 |---|---|
-| Ler catálogo, regra, changelog, PDF | sessão válida |
+| Ler catálogo, regra, changelog, PDF | sessão válida; leitura aberta a toda a organização (decisão intencional de produto). A edição exige permissão de equipe ou admin |
 | Criar, renomear, ativar ou desativar equipe | administrador da organização |
 | Criar ou alterar pacote, regra, etiqueta; publicar | membro da equipe ou administrador; equipe ativa |
 | Pacote inativo | 409 ao alterar regras, etiquetas ou publicar |
 | Versão diferente de `atual` | 400 em criação e edição de regra e etiqueta |
 | `GET` e `PUT /settings/acessos` | administrador |
+
+A leitura aberta para qualquer membro autenticado da organização é intencional. O mapa de equipes restringe só a gravação: membro da equipe ou administrador.
 
 Falhas de gravação no GitHub viram 502 com `detail` em texto. `AppError` de `load/mutations.py` vira o status e o `detail` da exceção (400, 403, 404, 409, 500, 502).
 

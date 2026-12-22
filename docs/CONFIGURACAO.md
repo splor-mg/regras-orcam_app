@@ -15,6 +15,7 @@ Não commite `.env`, chaves PEM nem segredos. O `.dockerignore` e o `.gitignore`
 |---|---|---|---|---|---|
 | `SOURCE_REPO` | sim | nenhum (`KeyError` se faltar) | `https://github.com/org/repositorio-das-regras` | `backend/config.py` | URL do repositório das regras. `load_tree._owner_repo` separa dono e nome pelo path da URL. |
 | `FRONTEND_ORIGIN` | não | `http://localhost:5173` | `https://regras.example.com` | `backend/auth.py` | Origem pública da interface, sem barra no final. Entra no redirect do OAuth e nos redirects pós-login. |
+| `APP_ENV` | não | ausente (modo desenvolvimento) | `production` | `backend/main.py` | Com `APP_ENV=production`, a API desativa `/docs`, `/redoc` e `/openapi.json` e remove `localhost` das origens do CORS. Qualquer outro valor, ou a variável ausente, mantém o modo de desenvolvimento. |
 | `GH_ORGANIZATION` | sim para login | nenhum | `splor-mg` | `backend/auth.py` | Login da organização. Só membros entram. Aceita o login puro; se o valor contiver `github.com/`, o código usa o trecho depois disso. Não pode ter outra `/`. |
 | `GH_APP_ID` | sim para ler e gravar o repositório | nenhum | `123456` | `backend/github_app.py` | ID numérico do GitHub App. Vira o claim `iss` do JWT. |
 | `GH_APP_INSTALLATION_ID` | sim para ler e gravar | nenhum | `12345678` | `backend/github_app.py` | ID da instalação usada em `POST /app/installations/{id}/access_tokens`. |
@@ -81,20 +82,20 @@ Quem não é membro da organização recebe redirect `erro=fora` (`ForaDaOrganiz
 
 ## CORS
 
-Origens permitidas estão fixas em `backend/main.py`, com credenciais:
+A origem principal é `FRONTEND_ORIGIN`, com credenciais. Fora de `APP_ENV=production`, `backend/main.py` também aceita:
 
 - `http://localhost:3000`
 - `http://127.0.0.1:3000`
 - `http://localhost:5173`
 - `http://127.0.0.1:5173`
 
-> **Atenção:** a origem de produção não entra nessa lista. Em deploy, navegador e API compartilham a mesma origem (o nginx), então o browser não faz CORS contra outro host. Chamar a API direto de outra origem pública não está habilitado.
+Com `APP_ENV=production`, essas origens de `localhost` saem da lista e `/docs`, `/redoc` e `/openapi.json` deixam de existir. Em deploy, navegador e API compartilham a mesma origem (o nginx), então o browser não faz CORS contra outro host. Chamar a API direto de outra origem pública não está habilitado.
 
 ## Portas
 
 | Modo | Interface | API |
 |---|---|---|
 | Manual | Vite `5173`, proxy `/api` → `127.0.0.1:8000` | `python main.py` escuta `0.0.0.0:8000` |
-| Container | nginx porta 80 | Uvicorn só em `127.0.0.1:8000` |
+| Container | nginx porta 8080 | Uvicorn só em `127.0.0.1:8000` |
 
-O healthcheck do `compose.yml` exige HTTP ok em `http://127.0.0.1/` e trata `GET http://127.0.0.1:8000/auth/me` como saudável mesmo com 401 (falha só se o status for ≥ 500).
+O healthcheck do `compose.yml` exige HTTP ok em `http://127.0.0.1:8080/` e trata `GET http://127.0.0.1:8000/auth/me` como saudável mesmo com 401 (falha só se o status for ≥ 500).

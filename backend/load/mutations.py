@@ -1076,8 +1076,7 @@ def assign_etiqueta(
     etiqueta: str,
 ) -> WriteOutcome:
     assert_editor(actor, tree, team)
-    if not nome or nome != nome.strip() or '/' in nome:
-        raise AppError(400, 'Nome da regra inválido')
+    nome = validar_nome_arquivo_regra(nome)
     if tree_item(tree, rule_file_path(team, package, nome)) is None:
         raise AppError(404, 'Regra não encontrada')
     meta = read_package_meta(tree, team, package)

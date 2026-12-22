@@ -185,10 +185,9 @@ async def _baixar_blob_uma_vez(
     async with session.get(url) as response:
         raw = await response.read()
         if response.status >= _HTTP_ERROR:
-            detail = raw.decode(errors='replace')
             raise GitHubError(
                 response.status,
-                f'Falha ao chamar GET {url}: {response.status} {detail}',
+                f'Falha ao chamar GET {url}: {response.status}',
             )
         blob = json.loads(raw)
     if not isinstance(blob, dict) or 'content' not in blob:
