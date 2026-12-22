@@ -24,6 +24,21 @@ describe('api', () => {
     await expect(endSession()).resolves.toBeUndefined()
   })
 
+  it('pede o logout no backend com o cookie da sessão', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 204 })),
+    )
+    await endSession()
+    const [url, init] = vi.mocked(fetch).mock.calls[0]
+    expect(url).toBe('/api/auth/logout')
+    expect(init).toMatchObject({
+      credentials: 'include',
+      method: 'POST',
+      cache: 'no-store',
+    })
+  })
+
   it('avisa a sessão expirada e usa o detalhe devolvido pela API', async () => {
     const aviso = vi.fn()
     setUnauthorizedHandler(aviso)
